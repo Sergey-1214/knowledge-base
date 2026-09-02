@@ -1,0 +1,14 @@
+server:
+  address: ":8080"
+  max_upload_size_bytes: 20971520 # 20 MB
+
+database:
+  dsn: "postgres://documents:documents@localhost:5432/documents?sslmode=disable"
+  max_connections: 10
+
+storage:
+  endpoint: "http://localhost:9000"
+  region: "us-east-1"
+  bucket: "documents"
+  access_key: "minio"
+  secret_key: "miniosecret"
