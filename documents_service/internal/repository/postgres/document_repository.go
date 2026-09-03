@@ -23,19 +23,23 @@ func (r *DocumentRepository) Save(ctx context.Context, document domain.Document)
 	const query = `
 		INSERT INTO documents (
 			id,
+			owner_id,
 			filename,
 			content_type,
 			size_bytes,
 			storage_key,
+			status,
 			created_at
-		) VALUES ($1::uuid, $2, $3, $4, $5, $6)`
+		) VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8)`
 
 	_, err := r.db.Exec(ctx, query,
 		document.ID,
+		document.OwnerID,
 		document.Filename,
 		document.ContentType,
 		document.SizeBytes,
 		document.StorageKey,
+		document.Status,
 		document.CreatedAt,
 	)
 	if err != nil {
@@ -45,19 +49,55 @@ func (r *DocumentRepository) Save(ctx context.Context, document domain.Document)
 	return nil
 }
 
-func (r *DocumentRepository) Get(ctx context.Context, id string) (domain.Document, error) {
+func (r *DocumentRepository) MarkReady(ctx context.Context, ownerID, id string) error {
 	const query = `
-		SELECT id::text, filename, content_type, size_bytes, storage_key, created_at
+		UPDATE documents
+		SET status = 'ready'
+		WHERE id = $1::uuid AND owner_id = $2 AND status = 'uploading'`
+
+	result, err := r.db.Exec(ctx, query, id, ownerID)
+	if err != nil {
+		return fmt.Errorf("mark document ready: %w", err)
+	}
+	if result.RowsAffected() != 1 {
+		return fmt.Errorf("mark document ready: unexpected document state")
+	}
+
+	return nil
+}
+
+func (r *DocumentRepository) MarkFailed(ctx context.Context, ownerID, id string) error {
+	const query = `
+		UPDATE documents
+		SET status = 'failed'
+		WHERE id = $1::uuid AND owner_id = $2 AND status = 'uploading'`
+
+	result, err := r.db.Exec(ctx, query, id, ownerID)
+	if err != nil {
+		return fmt.Errorf("mark document failed: %w", err)
+	}
+	if result.RowsAffected() != 1 {
+		return fmt.Errorf("mark document failed: unexpected document state")
+	}
+
+	return nil
+}
+
+func (r *DocumentRepository) Get(ctx context.Context, ownerID, id string) (domain.Document, error) {
+	const query = `
+		SELECT id::text, owner_id, filename, content_type, size_bytes, storage_key, status, created_at
 		FROM documents
-		WHERE id = $1::uuid`
+		WHERE id = $1::uuid AND owner_id = $2`
 
 	var document domain.Document
-	err := r.db.QueryRow(ctx, query, id).Scan(
+	err := r.db.QueryRow(ctx, query, id, ownerID).Scan(
 		&document.ID,
+		&document.OwnerID,
 		&document.Filename,
 		&document.ContentType,
 		&document.SizeBytes,
 		&document.StorageKey,
+		&document.Status,
 		&document.CreatedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -70,21 +110,22 @@ func (r *DocumentRepository) Get(ctx context.Context, id string) (domain.Documen
 	return document, nil
 }
 
-func (r *DocumentRepository) List(ctx context.Context, limit, offset int) ([]domain.Document, int64, error) {
-	const countQuery = `SELECT count(*) FROM documents`
+func (r *DocumentRepository) List(ctx context.Context, ownerID string, limit, offset int) ([]domain.Document, int64, error) {
+	const countQuery = `SELECT count(*) FROM documents WHERE owner_id = $1 AND status = 'ready'`
 
 	var total int64
-	if err := r.db.QueryRow(ctx, countQuery).Scan(&total); err != nil {
+	if err := r.db.QueryRow(ctx, countQuery, ownerID).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count documents: %w", err)
 	}
 
 	const listQuery = `
-		SELECT id::text, filename, content_type, size_bytes, storage_key, created_at
+		SELECT id::text, owner_id, filename, content_type, size_bytes, storage_key, status, created_at
 		FROM documents
+		WHERE owner_id = $1 AND status = 'ready'
 		ORDER BY created_at DESC, id DESC
-		LIMIT $1 OFFSET $2`
+		LIMIT $2 OFFSET $3`
 
-	rows, err := r.db.Query(ctx, listQuery, limit, offset)
+	rows, err := r.db.Query(ctx, listQuery, ownerID, limit, offset)
 	if err != nil {
 		return nil, 0, fmt.Errorf("select documents: %w", err)
 	}
@@ -95,10 +136,12 @@ func (r *DocumentRepository) List(ctx context.Context, limit, offset int) ([]dom
 		var document domain.Document
 		if err := rows.Scan(
 			&document.ID,
+			&document.OwnerID,
 			&document.Filename,
 			&document.ContentType,
 			&document.SizeBytes,
 			&document.StorageKey,
+			&document.Status,
 			&document.CreatedAt,
 		); err != nil {
 			return nil, 0, fmt.Errorf("scan document: %w", err)
