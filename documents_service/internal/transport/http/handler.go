@@ -16,8 +16,8 @@ import (
 
 type documentService interface {
 	Upload(ctx context.Context, input service.UploadInput) (domain.Document, error)
-	Download(ctx context.Context, documentID string) (service.Download, error)
-	List(ctx context.Context, page, pageSize int) (service.DocumentPage, error)
+	Download(ctx context.Context, ownerID, documentID string) (service.Download, error)
+	List(ctx context.Context, ownerID string, page, pageSize int) (service.DocumentPage, error)
 }
 
 type Handler struct {
@@ -34,7 +34,7 @@ func NewHandler(service documentService, maxUploadSize int64, logger *slog.Logge
 	router.HandleFunc("GET /documents", handler.list)
 	router.HandleFunc("GET /documents/{id}", handler.download)
 
-	return requestIDMiddleware(loggingMiddleware(logger, router))
+	return requestIDMiddleware(loggingMiddleware(logger, authMiddleware(router)))
 }
 
 func (h *Handler) upload(w nethttp.ResponseWriter, r *nethttp.Request) {
@@ -52,23 +52,22 @@ func (h *Handler) upload(w nethttp.ResponseWriter, r *nethttp.Request) {
 	}
 	defer file.Close()
 
-	contentType := header.Header.Get("Content-Type")
-	if contentType == "" {
-		contentType = "application/octet-stream"
-	}
-
 	document, err := h.service.Upload(r.Context(), service.UploadInput{
-		Filename:    header.Filename,
-		ContentType: contentType,
-		SizeBytes:   header.Size,
-		File:        file,
+		OwnerID:   userIDFromContext(r.Context()),
+		Filename:  header.Filename,
+		SizeBytes: header.Size,
+		File:      file,
 	})
 	if err != nil {
 		switch {
+		case errors.Is(err, service.ErrInvalidOwnerID):
+			writeError(w, nethttp.StatusUnauthorized, err.Error())
 		case errors.Is(err, service.ErrEmptyFile), errors.Is(err, service.ErrInvalidFilename):
 			writeError(w, nethttp.StatusBadRequest, err.Error())
 		case errors.Is(err, service.ErrFileTooLarge):
 			writeError(w, nethttp.StatusRequestEntityTooLarge, err.Error())
+		case errors.Is(err, service.ErrUnsupportedFileType):
+			writeError(w, nethttp.StatusUnsupportedMediaType, err.Error())
 		default:
 			h.logger.ErrorContext(r.Context(), "upload document",
 				"request_id", requestIDFromContext(r.Context()),
@@ -83,7 +82,11 @@ func (h *Handler) upload(w nethttp.ResponseWriter, r *nethttp.Request) {
 }
 
 func (h *Handler) download(w nethttp.ResponseWriter, r *nethttp.Request) {
-	download, err := h.service.Download(r.Context(), r.PathValue("id"))
+	download, err := h.service.Download(
+		r.Context(),
+		userIDFromContext(r.Context()),
+		r.PathValue("id"),
+	)
 	if err != nil {
 		h.handleError(w, r, err)
 		return
@@ -124,7 +127,7 @@ func (h *Handler) list(w nethttp.ResponseWriter, r *nethttp.Request) {
 		return
 	}
 
-	result, err := h.service.List(r.Context(), page, pageSize)
+	result, err := h.service.List(r.Context(), userIDFromContext(r.Context()), page, pageSize)
 	if err != nil {
 		h.handleError(w, r, err)
 		return
@@ -145,6 +148,8 @@ func (h *Handler) handleError(w nethttp.ResponseWriter, r *nethttp.Request, err 
 	switch {
 	case errors.Is(err, service.ErrInvalidDocumentID), errors.Is(err, service.ErrInvalidPagination):
 		writeError(w, nethttp.StatusBadRequest, err.Error())
+	case errors.Is(err, service.ErrInvalidOwnerID):
+		writeError(w, nethttp.StatusUnauthorized, err.Error())
 	case errors.Is(err, service.ErrDocumentNotFound):
 		writeError(w, nethttp.StatusNotFound, err.Error())
 	default:
