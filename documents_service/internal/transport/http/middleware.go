@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	nethttp "net/http"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -11,7 +12,10 @@ import (
 
 type contextKey string
 
-const requestIDContextKey contextKey = "request_id"
+const (
+	requestIDContextKey contextKey = "request_id"
+	userIDContextKey    contextKey = "user_id"
+)
 
 func requestIDMiddleware(next nethttp.Handler) nethttp.Handler {
 	return nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
@@ -22,6 +26,19 @@ func requestIDMiddleware(next nethttp.Handler) nethttp.Handler {
 
 		w.Header().Set("X-Request-ID", requestID)
 		ctx := context.WithValue(r.Context(), requestIDContextKey, requestID)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func authMiddleware(next nethttp.Handler) nethttp.Handler {
+	return nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		userID := strings.TrimSpace(r.Header.Get("X-User-ID"))
+		if userID == "" || len(userID) > 128 {
+			writeError(w, nethttp.StatusUnauthorized, "valid X-User-ID header is required")
+			return
+		}
+
+		ctx := context.WithValue(r.Context(), userIDContextKey, userID)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
@@ -47,6 +64,11 @@ func loggingMiddleware(logger *slog.Logger, next nethttp.Handler) nethttp.Handle
 func requestIDFromContext(ctx context.Context) string {
 	requestID, _ := ctx.Value(requestIDContextKey).(string)
 	return requestID
+}
+
+func userIDFromContext(ctx context.Context) string {
+	userID, _ := ctx.Value(userIDContextKey).(string)
+	return userID
 }
 
 type responseWriter struct {
