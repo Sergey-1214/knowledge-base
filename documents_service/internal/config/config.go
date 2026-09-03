@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"mime"
 	"os"
 
 	"gopkg.in/yaml.v3"
@@ -11,11 +12,16 @@ type Config struct {
 	Server   ServerConfig   `yaml:"server"`
 	Database DatabaseConfig `yaml:"database"`
 	Storage  StorageConfig  `yaml:"storage"`
+	Files    FileConfig     `yaml:"files"`
 }
 
 type ServerConfig struct {
-	Address            string `yaml:"address"`
-	MaxUploadSizeBytes int64  `yaml:"max_upload_size_bytes"`
+	Address string `yaml:"address"`
+}
+
+type FileConfig struct {
+	MaxUploadSizeBytes int64    `yaml:"max_upload_size_bytes"`
+	AllowedMIMETypes   []string `yaml:"allowed_mime_types"`
 }
 
 type DatabaseConfig struct {
@@ -47,8 +53,16 @@ func Load(path string) (Config, error) {
 	if cfg.Server.Address == "" {
 		return Config{}, fmt.Errorf("server.address is required")
 	}
-	if cfg.Server.MaxUploadSizeBytes <= 0 {
-		return Config{}, fmt.Errorf("server.max_upload_size_bytes must be positive")
+	if cfg.Files.MaxUploadSizeBytes <= 0 {
+		return Config{}, fmt.Errorf("files.max_upload_size_bytes must be positive")
+	}
+	if len(cfg.Files.AllowedMIMETypes) == 0 {
+		return Config{}, fmt.Errorf("files.allowed_mime_types must not be empty")
+	}
+	for _, allowedMIMEType := range cfg.Files.AllowedMIMETypes {
+		if _, _, err := mime.ParseMediaType(allowedMIMEType); err != nil {
+			return Config{}, fmt.Errorf("invalid allowed MIME type %q: %w", allowedMIMEType, err)
+		}
 	}
 	if cfg.Database.DSN == "" {
 		return Config{}, fmt.Errorf("database.dsn is required")
