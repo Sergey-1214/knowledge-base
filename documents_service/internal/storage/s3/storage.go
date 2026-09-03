@@ -59,3 +59,15 @@ func (s *Storage) Save(ctx context.Context, key, contentType string, size int64,
 	}
 	return nil
 }
+
+func (s *Storage) Open(ctx context.Context, key string) (io.ReadCloser, error) {
+	result, err := s.client.GetObject(ctx, &awss3.GetObjectInput{
+		Bucket: aws.String(s.bucket),
+		Key:    aws.String(key),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("get file from S3: %w", err)
+	}
+
+	return result.Body, nil
+}
