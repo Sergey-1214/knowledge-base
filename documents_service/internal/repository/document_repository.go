@@ -11,6 +11,8 @@ var ErrDocumentNotFound = errors.New("document not found")
 
 type DocumentRepository interface {
 	Save(ctx context.Context, document domain.Document) error
-	Get(ctx context.Context, id string) (domain.Document, error)
-	List(ctx context.Context, limit, offset int) ([]domain.Document, int64, error)
+	MarkReady(ctx context.Context, ownerID, id string) error
+	MarkFailed(ctx context.Context, ownerID, id string) error
+	Get(ctx context.Context, ownerID, id string) (domain.Document, error)
+	List(ctx context.Context, ownerID string, limit, offset int) ([]domain.Document, int64, error)
 }

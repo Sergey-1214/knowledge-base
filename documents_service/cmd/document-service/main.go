@@ -63,9 +63,10 @@ func main() {
 	documentService := service.NewDocumentService(
 		documentRepository,
 		fileStorage,
-		cfg.Server.MaxUploadSizeBytes,
+		cfg.Files.MaxUploadSizeBytes,
+		cfg.Files.AllowedMIMETypes,
 	)
-	handler := httptransport.NewHandler(documentService, cfg.Server.MaxUploadSizeBytes, logger)
+	handler := httptransport.NewHandler(documentService, cfg.Files.MaxUploadSizeBytes, logger)
 
 	logger.Info("document service started", "address", cfg.Server.Address)
 	if err := http.ListenAndServe(cfg.Server.Address, handler); err != nil {

@@ -1,10 +1,13 @@
 package service
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"mime"
+	nethttp "net/http"
 	"path/filepath"
 	"strings"
 	"time"
@@ -16,40 +19,54 @@ import (
 )
 
 var (
-	ErrEmptyFile         = errors.New("file is empty")
-	ErrFileTooLarge      = errors.New("file is too large")
-	ErrInvalidFilename   = errors.New("invalid filename")
-	ErrInvalidDocumentID = errors.New("invalid document id")
-	ErrDocumentNotFound  = errors.New("document not found")
-	ErrInvalidPagination = errors.New("invalid pagination parameters")
+	ErrEmptyFile           = errors.New("file is empty")
+	ErrFileTooLarge        = errors.New("file is too large")
+	ErrInvalidFilename     = errors.New("invalid filename")
+	ErrInvalidOwnerID      = errors.New("invalid owner id")
+	ErrUnsupportedFileType = errors.New("unsupported file type")
+	ErrInvalidDocumentID   = errors.New("invalid document id")
+	ErrDocumentNotFound    = errors.New("document not found")
+	ErrInvalidPagination   = errors.New("invalid pagination parameters")
 )
 
 type DocumentService struct {
-	repository  repository.DocumentRepository
-	storage     storage.FileStorage
-	maxFileSize int64
+	repository       repository.DocumentRepository
+	storage          storage.FileStorage
+	maxFileSize      int64
+	allowedMIMETypes map[string]struct{}
 }
 
 func NewDocumentService(
 	repository repository.DocumentRepository,
 	storage storage.FileStorage,
 	maxFileSize int64,
+	allowedMIMETypes []string,
 ) *DocumentService {
+	allowed := make(map[string]struct{}, len(allowedMIMETypes))
+	for _, allowedMIMEType := range allowedMIMETypes {
+		mediaType, _, _ := mime.ParseMediaType(allowedMIMEType)
+		allowed[strings.ToLower(mediaType)] = struct{}{}
+	}
+
 	return &DocumentService{
-		repository:  repository,
-		storage:     storage,
-		maxFileSize: maxFileSize,
+		repository:       repository,
+		storage:          storage,
+		maxFileSize:      maxFileSize,
+		allowedMIMETypes: allowed,
 	}
 }
 
 type UploadInput struct {
-	Filename    string
-	ContentType string
-	SizeBytes   int64
-	File        io.Reader
+	OwnerID   string
+	Filename  string
+	SizeBytes int64
+	File      io.Reader
 }
 
 func (s *DocumentService) Upload(ctx context.Context, input UploadInput) (domain.Document, error) {
+	if strings.TrimSpace(input.OwnerID) == "" {
+		return domain.Document{}, ErrInvalidOwnerID
+	}
 	if input.SizeBytes <= 0 {
 		return domain.Document{}, ErrEmptyFile
 	}
@@ -62,14 +79,39 @@ func (s *DocumentService) Upload(ctx context.Context, input UploadInput) (domain
 		return domain.Document{}, ErrInvalidFilename
 	}
 
+	file := bufio.NewReader(input.File)
+	contentSample, err := file.Peek(512)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return domain.Document{}, fmt.Errorf("read file content: %w", err)
+	}
+	if len(contentSample) == 0 {
+		return domain.Document{}, ErrEmptyFile
+	}
+
+	detectedContentType := nethttp.DetectContentType(contentSample)
+	detectedMIMEType, _, err := mime.ParseMediaType(detectedContentType)
+	if err != nil {
+		return domain.Document{}, fmt.Errorf("parse detected MIME type: %w", err)
+	}
+	detectedMIMEType = strings.ToLower(detectedMIMEType)
+	if _, allowed := s.allowedMIMETypes[detectedMIMEType]; !allowed {
+		return domain.Document{}, fmt.Errorf("%w: %s", ErrUnsupportedFileType, detectedMIMEType)
+	}
+
 	documentID := uuid.NewString()
 	document := domain.Document{
 		ID:          documentID,
+		OwnerID:     input.OwnerID,
 		Filename:    filename,
-		ContentType: input.ContentType,
+		ContentType: detectedMIMEType,
 		SizeBytes:   input.SizeBytes,
 		StorageKey:  fmt.Sprintf("documents/%s/%s", documentID, filename),
+		Status:      domain.DocumentStatusUploading,
 		CreatedAt:   time.Now().UTC(),
+	}
+
+	if err := s.repository.Save(ctx, document); err != nil {
+		return domain.Document{}, fmt.Errorf("save document metadata: %w", err)
 	}
 
 	if err := s.storage.Save(
@@ -77,14 +119,26 @@ func (s *DocumentService) Upload(ctx context.Context, input UploadInput) (domain
 		document.StorageKey,
 		document.ContentType,
 		document.SizeBytes,
-		input.File,
+		file,
 	); err != nil {
-		return domain.Document{}, fmt.Errorf("save file: %w", err)
+		saveFileError := fmt.Errorf("save file: %w", err)
+		statusContext, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if markError := s.repository.MarkFailed(statusContext, document.OwnerID, document.ID); markError != nil {
+			return domain.Document{}, errors.Join(
+				saveFileError,
+				fmt.Errorf("mark document failed: %w", markError),
+			)
+		}
+		return domain.Document{}, saveFileError
 	}
 
-	if err := s.repository.Save(ctx, document); err != nil {
-		return domain.Document{}, fmt.Errorf("save document metadata: %w", err)
+	statusContext, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err := s.repository.MarkReady(statusContext, document.OwnerID, document.ID); err != nil {
+		return domain.Document{}, fmt.Errorf("mark document ready: %w", err)
 	}
+	document.Status = domain.DocumentStatusReady
 
 	return document, nil
 }
@@ -94,17 +148,23 @@ type Download struct {
 	File     io.ReadCloser
 }
 
-func (s *DocumentService) Download(ctx context.Context, documentID string) (Download, error) {
+func (s *DocumentService) Download(ctx context.Context, ownerID, documentID string) (Download, error) {
+	if strings.TrimSpace(ownerID) == "" {
+		return Download{}, ErrInvalidOwnerID
+	}
 	if _, err := uuid.Parse(documentID); err != nil {
 		return Download{}, ErrInvalidDocumentID
 	}
 
-	document, err := s.repository.Get(ctx, documentID)
+	document, err := s.repository.Get(ctx, ownerID, documentID)
 	if errors.Is(err, repository.ErrDocumentNotFound) {
 		return Download{}, ErrDocumentNotFound
 	}
 	if err != nil {
 		return Download{}, fmt.Errorf("get document metadata: %w", err)
+	}
+	if document.Status != domain.DocumentStatusReady {
+		return Download{}, ErrDocumentNotFound
 	}
 
 	file, err := s.storage.Open(ctx, document.StorageKey)
@@ -123,13 +183,16 @@ type DocumentPage struct {
 	TotalPages int
 }
 
-func (s *DocumentService) List(ctx context.Context, page, pageSize int) (DocumentPage, error) {
+func (s *DocumentService) List(ctx context.Context, ownerID string, page, pageSize int) (DocumentPage, error) {
+	if strings.TrimSpace(ownerID) == "" {
+		return DocumentPage{}, ErrInvalidOwnerID
+	}
 	if page < 1 || pageSize < 1 || pageSize > 100 {
 		return DocumentPage{}, ErrInvalidPagination
 	}
 
 	offset := (page - 1) * pageSize
-	documents, total, err := s.repository.List(ctx, pageSize, offset)
+	documents, total, err := s.repository.List(ctx, ownerID, pageSize, offset)
 	if err != nil {
 		return DocumentPage{}, fmt.Errorf("list documents: %w", err)
 	}
