@@ -1,0 +1,4 @@
+.build/
+.gotmp/
+coverage.out
+bin/
