@@ -7,6 +7,7 @@ import (
 	"net"
 
 	authv1 "github.com/Sergey-1214/knowledge-base/auth-service/gen/api/auth/v1"
+	"github.com/Sergey-1214/knowledge-base/auth-service/internal/core"
 	handler "github.com/Sergey-1214/knowledge-base/auth-service/internal/transport/http"
 	"google.golang.org/grpc"
 
@@ -30,7 +31,8 @@ func main() {
 	defer db.Close()
 
 	repository := postgres.NewAuthRepository(db)
-	service := service.NewAuthService(repository)
+	securityService := core.NewSecurityService(cfg)
+	service := service.NewAuthService(repository, securityService)
 	handler := handler.NewHandler(service)
 	address := fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port)
 	lis, err := net.Listen("tcp", address)

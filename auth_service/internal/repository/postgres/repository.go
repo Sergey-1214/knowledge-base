@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
+	"uuid"
 
 	"github.com/Sergey-1214/knowledge-base/auth-service/internal/domain"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -37,4 +40,50 @@ func (r *AuthRepository) CreateUser(ctx context.Context, email string, hash_pass
 	}
 
 	return &user, nil
+}
+
+func (r *AuthRepository) GetUser(ctx context.Context, email string) (*domain.User, error) {
+	query := `SELECT id, email, password_hash, created_at FROM users WHERE email=$1`
+
+	var user domain.User
+	err := r.db.Pool.QueryRow(ctx, query, email).Scan(&user.ID, &user.Email, &user.HashedPassword, &user.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, domain.ErrNotFoundUser
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("Failed to get user: %w", err)
+	}
+
+	return &user, nil
+}
+
+func (r *AuthRepository) SaveRefreshToken(ctx context.Context, userID uuid.UUID, refreshToken string, expiresAt time.Time) error {
+	query := `INSERT INTO refresh_tokens(user_id, refresh_token, expired_at) VALUES ($1, $2, $3)`
+
+	_, err := r.db.Pool.Exec(ctx, query, userID, refreshToken, expiresAt)
+	if err != nil {
+		return fmt.Errorf("Failed to save refresh token: %w", err)
+	}
+
+	return nil
+}
+
+func (r *AuthRepository) RevokedToken(ctx context.Context, refreshToken string) (uuid.UUID, error) {
+	now := time.Now()
+	query := `UPDATE refresh_tokens SET revoked_at=$1 
+				WHERE refresh_token=$2 AND revoked_at IS NULL AND expired_at > NOW() 
+				RETURNING user_id`
+
+	var userID uuid.UUID
+	err := r.db.Pool.QueryRow(ctx, query, now, refreshToken).Scan(&userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.UUID{}, domain.ErrRefreshTokenNotFound
+	}
+
+	if err != nil {
+		return uuid.UUID{}, fmt.Errorf("Failed to revoked token: %w", err)
+	}
+
+	return userID, nil
 }
