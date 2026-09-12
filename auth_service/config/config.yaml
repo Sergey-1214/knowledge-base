@@ -4,3 +4,6 @@ server:
 database:
   dsn: "postgres://auth:password@localhost:5432/auth_db"
   timeout: 5s
+tokens:
+  access_token_ttl_minute: 15
+  refresh_token_ttl_minute: 43200
