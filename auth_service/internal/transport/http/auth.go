@@ -17,6 +17,7 @@ type AuthService interface {
 	Register(ctx context.Context, req *domain.RegisterRequest) (*domain.User, error)
 	Login(ctx context.Context, req *domain.LoginRequest) (*domain.LoginResponse, error)
 	RefreshToken(ctx context.Context, req *domain.RefreshTokenRequest) (*domain.RefreshTokenReponse, error)
+	Logout(ctx context.Context, req *domain.LogoutRequest) error
 }
 
 type Handler struct {
@@ -84,5 +85,15 @@ func (h *Handler) RefreshToken(ctx context.Context, req *authv1.RefreshTokenRequ
 }
 
 func (h *Handler) Logout(ctx context.Context, req *authv1.LogoutRequest) (*emptypb.Empty, error) {
-	return nil, nil
+	logoutRequest := &domain.LogoutRequest{RefreshToken: req.GetRefreshToken()}
+	err := h.service.Logout(ctx, logoutRequest)
+	if err != nil {
+		switch {
+		case errors.Is(err, domain.ErrRefreshTokenNotFound):
+			return nil, status.Error(codes.Unauthenticated, "failed to logout")
+		default:
+			return nil, status.Error(codes.Internal, "failed to logout")
+		}
+	}
+	return &emptypb.Empty{}, nil
 }
