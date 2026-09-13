@@ -90,3 +90,12 @@ func (s *AuthService) RefreshToken(ctx context.Context, req *domain.RefreshToken
 
 	return &domain.RefreshTokenReponse{AccessToken: accessToken, RefreshToken: refreshToken}, nil
 }
+
+func (s *AuthService) Logout(ctx context.Context, req *domain.LogoutRequest) error {
+	_, err := s.AuthRepository.RevokedToken(ctx, req.RefreshToken)
+	if err != nil {
+		return fmt.Errorf("Failed to revoked token: %w", err)
+	}
+
+	return nil
+}
