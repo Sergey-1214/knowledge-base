@@ -17,13 +17,18 @@ type SecurityServiceI interface {
 	CreateRefreshToken() (string, time.Time, error)
 }
 
+type TxManager interface {
+	WithTransaction(ctx context.Context, f func(txCtx context.Context) error) error
+}
+
 type AuthService struct {
 	AuthRepository  repository.AuthRepository
 	SecurityService SecurityServiceI
+	txManager       TxManager
 }
 
-func NewAuthService(authRepository repository.AuthRepository, securityService SecurityServiceI) *AuthService {
-	return &AuthService{AuthRepository: authRepository, SecurityService: securityService}
+func NewAuthService(authRepository repository.AuthRepository, securityService SecurityServiceI, txManager TxManager) *AuthService {
+	return &AuthService{AuthRepository: authRepository, SecurityService: securityService, txManager: txManager}
 }
 
 func (s *AuthService) Register(ctx context.Context, req *domain.RegisterRequest) (*domain.User, error) {
@@ -67,28 +72,38 @@ func (s *AuthService) Login(ctx context.Context, req *domain.LoginRequest) (*dom
 	return &domain.LoginResponse{AccessToken: accessToken, RefreshToken: refreshToken, ExpiresAt: expitesAt}, nil
 }
 
-// Добавить транзакцию на 2 действия
 func (s *AuthService) RefreshToken(ctx context.Context, req *domain.RefreshTokenRequest) (*domain.RefreshTokenReponse, error) {
-	userID, err := s.AuthRepository.RevokedToken(ctx, req.RefreshToken)
+	var refreshTokenResponse *domain.RefreshTokenReponse
+	err := s.txManager.WithTransaction(ctx, func(txCtx context.Context) error {
+		userID, err := s.AuthRepository.RevokedToken(ctx, req.RefreshToken)
+		if err != nil {
+			return fmt.Errorf("Failed to revoked token: %w", err)
+		}
+
+		accessToken, _, err := s.SecurityService.CreateAccessToken(userID, "")
+		if err != nil {
+			return fmt.Errorf("Failed to create access token: %w", err)
+		}
+
+		refreshToken, refreshTokenExpiresTime, err := s.SecurityService.CreateRefreshToken()
+		if err != nil {
+			return fmt.Errorf("Failed to create refresh token: %w", err)
+		}
+
+		if err := s.AuthRepository.SaveRefreshToken(ctx, userID, refreshToken, refreshTokenExpiresTime); err != nil {
+			return fmt.Errorf("Failed to save reresh token: %w", err)
+		}
+
+		refreshTokenResponse = &domain.RefreshTokenReponse{AccessToken: accessToken, RefreshToken: refreshToken}
+
+		return nil
+	})
+
 	if err != nil {
-		return nil, fmt.Errorf("Failed to revoked token: %w", err)
+		return nil, err
 	}
 
-	accessToken, _, err := s.SecurityService.CreateAccessToken(userID, "")
-	if err != nil {
-		return nil, fmt.Errorf("Failed to create access token: %w", err)
-	}
-
-	refreshToken, refreshTokenExpiresTime, err := s.SecurityService.CreateRefreshToken()
-	if err != nil {
-		return nil, fmt.Errorf("Failed to create refresh token: %w", err)
-	}
-
-	if err := s.AuthRepository.SaveRefreshToken(ctx, userID, refreshToken, refreshTokenExpiresTime); err != nil {
-		return nil, fmt.Errorf("Failed to save reresh token: %w", err)
-	}
-
-	return &domain.RefreshTokenReponse{AccessToken: accessToken, RefreshToken: refreshToken}, nil
+	return refreshTokenResponse, err
 }
 
 func (s *AuthService) Logout(ctx context.Context, req *domain.LogoutRequest) error {
