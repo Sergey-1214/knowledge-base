@@ -13,11 +13,11 @@ import (
 )
 
 type AuthRepository struct {
-	db *DB
+	pool *DB
 }
 
-func NewAuthRepository(db *DB) *AuthRepository {
-	return &AuthRepository{db: db}
+func NewAuthRepository(pool *DB) *AuthRepository {
+	return &AuthRepository{pool: pool}
 }
 
 func (r *AuthRepository) CreateUser(ctx context.Context, email string, hash_password string) (*domain.User, error) {
@@ -26,7 +26,7 @@ func (r *AuthRepository) CreateUser(ctx context.Context, email string, hash_pass
 				RETURNING id, email, created_at`
 
 	var user domain.User
-	err := r.db.Pool.QueryRow(ctx, query, email, hash_password).Scan(&user.ID, &user.Email, &user.CreatedAt)
+	err := r.db(ctx).QueryRow(ctx, query, email, hash_password).Scan(&user.ID, &user.Email, &user.CreatedAt)
 	if err != nil {
 		var pgErr *pgconn.PgError
 
@@ -46,7 +46,7 @@ func (r *AuthRepository) GetUser(ctx context.Context, email string) (*domain.Use
 	query := `SELECT id, email, password_hash, created_at FROM users WHERE email=$1`
 
 	var user domain.User
-	err := r.db.Pool.QueryRow(ctx, query, email).Scan(&user.ID, &user.Email, &user.HashedPassword, &user.CreatedAt)
+	err := r.db(ctx).QueryRow(ctx, query, email).Scan(&user.ID, &user.Email, &user.HashedPassword, &user.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, domain.ErrNotFoundUser
 	}
@@ -61,7 +61,7 @@ func (r *AuthRepository) GetUser(ctx context.Context, email string) (*domain.Use
 func (r *AuthRepository) SaveRefreshToken(ctx context.Context, userID uuid.UUID, refreshToken string, expiresAt time.Time) error {
 	query := `INSERT INTO refresh_tokens(user_id, refresh_token, expired_at) VALUES ($1, $2, $3)`
 
-	_, err := r.db.Pool.Exec(ctx, query, userID, refreshToken, expiresAt)
+	_, err := r.db(ctx).Exec(ctx, query, userID, refreshToken, expiresAt)
 	if err != nil {
 		return fmt.Errorf("Failed to save refresh token: %w", err)
 	}
@@ -76,7 +76,7 @@ func (r *AuthRepository) RevokedToken(ctx context.Context, refreshToken string) 
 				RETURNING user_id`
 
 	var userID uuid.UUID
-	err := r.db.Pool.QueryRow(ctx, query, now, refreshToken).Scan(&userID)
+	err := r.db(ctx).QueryRow(ctx, query, now, refreshToken).Scan(&userID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return uuid.UUID{}, domain.ErrRefreshTokenNotFound
 	}
@@ -86,4 +86,18 @@ func (r *AuthRepository) RevokedToken(ctx context.Context, refreshToken string) 
 	}
 
 	return userID, nil
+}
+
+type DBTx interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error)
+}
+
+func (r *AuthRepository) db(ctx context.Context) DBTx {
+	tx := ctx.Value(txVal{})
+	if tx != nil {
+		return tx.(pgx.Tx)
+	}
+
+	return r.pool.Pool
 }
