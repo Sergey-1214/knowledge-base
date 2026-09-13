@@ -32,7 +32,8 @@ func main() {
 
 	repository := postgres.NewAuthRepository(db)
 	securityService := core.NewSecurityService(cfg)
-	service := service.NewAuthService(repository, securityService)
+	txManager := postgres.NewTxManager(db.Pool)
+	service := service.NewAuthService(repository, securityService, txManager)
 	handler := handler.NewHandler(service)
 	address := fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port)
 	lis, err := net.Listen("tcp", address)
