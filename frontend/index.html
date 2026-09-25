@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Knowledge Hub</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main id="auth" class="auth-screen">
+      <section class="auth-brand">
+        <div class="brand-mark">▰</div>
+        <h1>Knowledge Hub</h1>
+        <p>Ваш умный помощник<br />по важным документам</p>
+      </section>
+      <form id="login-form" class="auth-card">
+        <h2>Вход в аккаунт</h2>
+        <p>Продолжите работу с вашими документами</p>
+        <label
+          >Email<input
+            type="email"
+            placeholder="example@mail.com"
+            required /></label
+        ><label
+          >Пароль<span class="password"
+            ><input type="password" placeholder="••••••••" required /><button
+              type="button"
+              class="eye"
+            >
+              ◉
+            </button></span
+          ></label
+        >
+        <div class="form-line">
+          <label class="check"><input type="checkbox" /> Запомнить меня</label
+          ><a href="#">Забыли пароль?</a>
+        </div>
+        <button class="primary">Войти</button>
+        <p class="auth-switch">
+          Нет аккаунта? <a href="#register">Зарегистрироваться</a>
+        </p>
+      </form>
+      <form id="register-form" class="auth-card hidden">
+        <h2>Создание аккаунта</h2>
+        <p>Зарегистрируйтесь, чтобы начать работать</p>
+        <label
+          >Email<input
+            type="email"
+            placeholder="example@mail.com"
+            required /></label
+        ><label
+          >Пароль<input
+            type="password"
+            placeholder="Минимум 8 символов"
+            required /></label
+        ><label
+          >Подтвердите пароль<input
+            type="password"
+            placeholder="••••••••"
+            required /></label
+        ><button class="primary">Зарегистрироваться</button>
+        <p class="auth-switch">Уже есть аккаунт? <a href="#login">Войти</a></p>
+      </form>
+    </main>
+
+    <div id="app" class="app hidden">
+      <aside>
+        <a class="logo" href="#documents"
+          ><span class="brand-mark">▰</span>Knowledge Hub</a
+        >
+        <nav>
+          <a data-page="documents" class="active">▣ <span>Документы</span></a
+          ><a data-page="chat">◉ <span>Чат с AI</span></a
+          ><a data-page="history">◷ <span>История чатов</span></a
+          ><a data-page="settings">⚙ <span>Настройки</span></a>
+        </nav>
+        <button id="logout" class="logout">↪ <span>Выйти</span></button>
+      </aside>
+      <section class="workspace">
+        <header>
+          <button class="mobile-menu">☰</button>
+          <div></div>
+          <button id="theme" class="round" title="Сменить тему">☾</button
+          ><span class="avatar">А</span>
+        </header>
+        <div id="documents" class="page">
+          <div class="title-row">
+            <div>
+              <h1>Документы</h1>
+              <p>Управляйте файлами и находите нужное за секунды</p>
+            </div>
+            <button id="open-upload" class="primary">
+              ＋ Загрузить документ
+            </button>
+          </div>
+          <input
+            id="search"
+            class="search"
+            placeholder="⌕  Поиск документов..."
+          />
+          <div class="filters">
+            <button class="chip active" data-filter="all">Все</button
+            ><button class="chip" data-filter="pdf">PDF</button
+            ><button class="chip" data-filter="docx">DOCX</button
+            ><button class="chip" data-filter="txt">TXT</button
+            ><button class="sort">По дате (сначала новые)⌄</button>
+          </div>
+          <div id="document-list" class="document-list"></div>
+        </div>
+        <div id="details" class="page hidden"></div>
+        <div id="chat" class="page hidden">
+          <div class="chat-layout">
+            <section class="chat-side">
+              <div class="title-row">
+                <h2>Чаты</h2>
+                <button id="new-chat" class="small primary">
+                  ＋ Новый чат
+                </button>
+              </div>
+              <input class="search" placeholder="⌕  Поиск чатов..." />
+              <div id="chat-list"></div>
+            </section>
+            <section class="conversation">
+              <div class="title-row">
+                <div>
+                  <h1 id="chat-title">Вопросы по Go</h1>
+                  <p>Выбрано документов: 2</p>
+                </div>
+              </div>
+              <div id="messages" class="messages"></div>
+              <form id="message-form" class="message-form">
+                <input placeholder="Напишите сообщение..." required /><button
+                  class="primary"
+                >
+                  ➤
+                </button>
+              </form>
+            </section>
+          </div>
+        </div>
+        <div id="history" class="page hidden">
+          <div class="title-row">
+            <div>
+              <h1>История чатов</h1>
+              <p>Вернитесь к сохранённым обсуждениям</p>
+            </div>
+            <button id="new-history-chat" class="primary">＋ Новый чат</button>
+          </div>
+          <input class="search" placeholder="⌕  Поиск чатов..." />
+          <div id="history-list" class="history-list"></div>
+        </div>
+        <div id="settings" class="page hidden">
+          <h1>Настройки</h1>
+          <div class="settings-card">
+            <h3>Оформление</h3>
+            <p>Выберите комфортную тему интерфейса.</p>
+            <button id="settings-theme" class="outline">Сменить тему</button>
+          </div>
+        </div>
+      </section>
+    </div>
+    <div id="upload-modal" class="modal hidden">
+      <form id="upload-form" class="modal-card">
+        <button type="button" class="close">×</button>
+        <h2>Загрузить документ</h2>
+        <label id="drop-zone" class="drop-zone"
+          >⇧<strong>Перетащите файл сюда</strong
+          ><span>или выберите на компьютере</span
+          ><small
+            >Поддерживаются PDF, DOCX, TXT<br />Максимальный размер: 50
+            МБ</small
+          ><input id="file" type="file" accept=".pdf,.docx,.txt" hidden
+        /></label>
+        <div id="selected-file" class="selected-file hidden"></div>
+        <div class="modal-actions">
+          <button type="button" class="outline close">Отмена</button
+          ><button class="primary">Загрузить</button>
+        </div>
+      </form>
+    </div>
+    <script src="app.js"></script>
+  </body>
+</html>
