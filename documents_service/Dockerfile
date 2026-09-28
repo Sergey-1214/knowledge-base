@@ -13,7 +13,6 @@ FROM gcr.io/distroless/static-debian12:nonroot
 WORKDIR /app
 
 COPY --from=builder /out/document-service /app/document-service
-COPY configs/config.docker.yml /app/configs/config.yml
 
 EXPOSE 8080
 
