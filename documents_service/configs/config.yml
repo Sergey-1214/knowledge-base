@@ -14,7 +14,7 @@ database:
   max_connections: 10
 
 storage:
-  endpoint: "http://localhost:9000"
+  endpoint: "http://minio:9000"
   region: "us-east-1"
   bucket: "documents"
   access_key: "minio"

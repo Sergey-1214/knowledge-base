@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Sergey-1214/knowledge-base/document-service/internal/config"
+	"github.com/Sergey-1214/knowledge-base/document-service/internal/infrastructure/kafka"
 	postgresrepository "github.com/Sergey-1214/knowledge-base/document-service/internal/repository/postgres"
 	"github.com/Sergey-1214/knowledge-base/document-service/internal/service"
 	storages3 "github.com/Sergey-1214/knowledge-base/document-service/internal/storage/s3"
@@ -60,9 +61,16 @@ func main() {
 	}
 
 	documentRepository := postgresrepository.NewDocumentRepository(database)
+	brokers := []string{environmentOrDefault("KAFKA_BROKERS", "localhost:9092")}
+	kafkaProducer, err := kafka.NewKafkaProducer(brokers)
+	if err != nil {
+		log.Fatal(err)
+	}
+
 	documentService := service.NewDocumentService(
 		documentRepository,
 		fileStorage,
+		kafkaProducer,
 		cfg.Files.MaxUploadSizeBytes,
 		cfg.Files.AllowedMIMETypes,
 	)
@@ -72,4 +80,11 @@ func main() {
 	if err := http.ListenAndServe(cfg.Server.Address, handler); err != nil {
 		log.Fatal(err)
 	}
+}
+
+func environmentOrDefault(key, fallback string) string {
+	if value := os.Getenv(key); value != "" {
+		return value
+	}
+	return fallback
 }

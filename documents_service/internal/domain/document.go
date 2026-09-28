@@ -20,3 +20,10 @@ type Document struct {
 	Status      DocumentStatus `json:"status"`
 	CreatedAt   time.Time      `json:"created_at"`
 }
+
+type DocumentProccesingRequestedEvent struct {
+	DocumentID  string `json:"document_id"`
+	UserID      string `json:"user_id"`
+	ObjectKey   string `json:"object_key"`
+	ContentType string `json:"content_type"`
+}

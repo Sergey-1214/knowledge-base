@@ -29,9 +29,14 @@ var (
 	ErrInvalidPagination   = errors.New("invalid pagination parameters")
 )
 
+type ProducerI interface {
+	DocumentProccesingRequested(ctx context.Context, event domain.DocumentProccesingRequestedEvent) error
+}
+
 type DocumentService struct {
 	repository       repository.DocumentRepository
 	storage          storage.FileStorage
+	producer         ProducerI
 	maxFileSize      int64
 	allowedMIMETypes map[string]struct{}
 }
@@ -39,6 +44,7 @@ type DocumentService struct {
 func NewDocumentService(
 	repository repository.DocumentRepository,
 	storage storage.FileStorage,
+	producer ProducerI,
 	maxFileSize int64,
 	allowedMIMETypes []string,
 ) *DocumentService {
@@ -51,6 +57,7 @@ func NewDocumentService(
 	return &DocumentService{
 		repository:       repository,
 		storage:          storage,
+		producer:         producer,
 		maxFileSize:      maxFileSize,
 		allowedMIMETypes: allowed,
 	}
@@ -139,6 +146,18 @@ func (s *DocumentService) Upload(ctx context.Context, input UploadInput) (domain
 		return domain.Document{}, fmt.Errorf("mark document ready: %w", err)
 	}
 	document.Status = domain.DocumentStatusReady
+
+	//TODO: Реализовать позже outbox pattern, чтоб не терять сообщения
+	kafkaEvent := domain.DocumentProccesingRequestedEvent{
+		DocumentID:  documentID,
+		UserID:      input.OwnerID,
+		ObjectKey:   document.StorageKey,
+		ContentType: document.ContentType,
+	}
+
+	if err := s.producer.DocumentProccesingRequested(ctx, kafkaEvent); err != nil {
+		return domain.Document{}, fmt.Errorf("Failed to send event ot kafka: %w", err)
+	}
 
 	return document, nil
 }

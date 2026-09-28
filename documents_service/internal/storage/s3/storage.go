@@ -6,6 +6,7 @@ import (
 	"io"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
@@ -31,6 +32,9 @@ func New(ctx context.Context, cfg Config) (*Storage, error) {
 		awsconfig.WithCredentialsProvider(
 			credentials.NewStaticCredentialsProvider(cfg.AccessKey, cfg.SecretKey, ""),
 		),
+		awsconfig.WithRequestChecksumCalculation(
+			aws.RequestChecksumCalculationWhenRequired,
+		),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("load S3 config: %w", err)
@@ -47,13 +51,17 @@ func New(ctx context.Context, cfg Config) (*Storage, error) {
 }
 
 func (s *Storage) Save(ctx context.Context, key, contentType string, size int64, file io.Reader) error {
-	_, err := s.client.PutObject(ctx, &awss3.PutObjectInput{
-		Bucket:        aws.String(s.bucket),
-		Key:           aws.String(key),
-		Body:          file,
-		ContentLength: aws.Int64(size),
-		ContentType:   aws.String(contentType),
-	})
+	_, err := s.client.PutObject(ctx,
+		&awss3.PutObjectInput{
+			Bucket:        aws.String(s.bucket),
+			Key:           aws.String(key),
+			Body:          file,
+			ContentLength: aws.Int64(size),
+			ContentType:   aws.String(contentType),
+		}, awss3.WithAPIOptions(
+			v4.SwapComputePayloadSHA256ForUnsignedPayloadMiddleware,
+		),
+	)
 	if err != nil {
 		return fmt.Errorf("put file to S3: %w", err)
 	}
