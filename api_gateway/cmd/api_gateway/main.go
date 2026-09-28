@@ -1,0 +1,59 @@
+package main
+
+import (
+	"flag"
+	"log"
+	"log/slog"
+	"net/http"
+	"os"
+
+	authv1 "github.com/Sergey-1214/knowledge-base/api_gateway/gen/api/auth/v1"
+	"github.com/Sergey-1214/knowledge-base/api_gateway/internal/client"
+	"github.com/Sergey-1214/knowledge-base/api_gateway/internal/config"
+	"github.com/Sergey-1214/knowledge-base/api_gateway/internal/handler"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+)
+
+func main() {
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	slog.SetDefault(logger)
+
+	configPath := flag.String("config", "config/config.yaml", "path to YAML config")
+	flag.Parse()
+
+	cfg, err := config.Load(*configPath)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	jwtSecret := os.Getenv("JWT_SECRET")
+	if jwtSecret == "" {
+		log.Fatal("JWT_SECRET is required")
+	}
+
+	conn, err := grpc.NewClient(
+		cfg.AuthService.Address,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+	)
+
+	if err != nil {
+		log.Fatal("failed to connect to auth service")
+	}
+
+	grpcAuthServiceClient := authv1.NewAuthServiceClient(conn)
+	authClient := client.NewAuthClient(grpcAuthServiceClient)
+
+	authHandler := handler.NewAuthHandler(authClient)
+	mux := http.NewServeMux()
+	router := handler.NewRouter(authHandler, jwtSecret)
+	router.RegisterRoutes(mux)
+	handler := handler.RequestIDMiddleware(handler.LoggingMiddleware(logger, mux))
+	server := &http.Server{
+		Addr:    cfg.Server.Address,
+		Handler: handler,
+	}
+	if err := server.ListenAndServe(); err != nil {
+		log.Fatal("failed to start api gateway")
+	}
+}
