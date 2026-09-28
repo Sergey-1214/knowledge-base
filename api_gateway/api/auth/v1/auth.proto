@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package auth.v1;
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/empty.proto";
+
+option go_package = "api_gateway/gen/auth/v1;authv1";
+
+
+message RegisterRequest {
+    string email = 1;
+    string password = 2;
+} 
+
+message RegisterResponse {
+    string id = 1;
+    string email = 2;
+    google.protobuf.Timestamp created_at = 3;
+}
+
+message LoginRequest {
+    string email = 1;
+    string password = 2;
+}
+
+message LoginResponse {
+    string access_token = 1;
+    string refresh_token = 2;
+    int64 expires_at = 3;
+}
+
+message RefreshTokenRequest {
+    string refresh_token = 1;
+}
+
+message RefreshTokenResponse {
+    string access_token = 1;
+    string refresh_token = 2;
+}
+
+message LogoutRequest {
+    string refresh_token = 1;
+}
+
+service AuthService {
+    rpc Register(RegisterRequest) returns (RegisterResponse);
+    rpc Login(LoginRequest) returns (LoginResponse);
+    rpc RefreshToken(RefreshTokenRequest) returns (RefreshTokenResponse);
+    rpc Logout(LogoutRequest) returns (google.protobuf.Empty);
+}
