@@ -50,6 +50,8 @@ func Load(path string) (Config, error) {
 	if err := decoder.Decode(&cfg); err != nil {
 		return Config{}, fmt.Errorf("decode config: %w", err)
 	}
+	applyEnvironment(&cfg)
+
 	if cfg.Server.Address == "" {
 		return Config{}, fmt.Errorf("server.address is required")
 	}
@@ -74,4 +76,25 @@ func Load(path string) (Config, error) {
 		return Config{}, fmt.Errorf("storage.region and storage.bucket are required")
 	}
 	return cfg, nil
+}
+
+func applyEnvironment(cfg *Config) {
+	if value := os.Getenv("DATABASE_URL"); value != "" {
+		cfg.Database.DSN = value
+	}
+	if value := os.Getenv("MINIO_ENDPOINT"); value != "" {
+		cfg.Storage.Endpoint = value
+	}
+	if value := os.Getenv("MINIO_REGION"); value != "" {
+		cfg.Storage.Region = value
+	}
+	if value := os.Getenv("MINIO_BUCKET"); value != "" {
+		cfg.Storage.Bucket = value
+	}
+	if value := os.Getenv("MINIO_ACCESS_KEY"); value != "" {
+		cfg.Storage.AccessKey = value
+	}
+	if value := os.Getenv("MINIO_SECRET_KEY"); value != "" {
+		cfg.Storage.SecretKey = value
+	}
 }
