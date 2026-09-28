@@ -1,0 +1,285 @@
+name: knowledge-base
+
+services:
+  auth-postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${AUTH_POSTGRES_DB:-auth_db}
+      POSTGRES_USER: ${AUTH_POSTGRES_USER:-auth}
+      POSTGRES_PASSWORD: ${AUTH_POSTGRES_PASSWORD:-password}
+    volumes:
+      - auth_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  auth-migrate:
+    image: migrate/migrate:v4.18.3
+    volumes:
+      - ./auth_service/db/migrations:/migrations:ro
+    command:
+      - -path=/migrations
+      - -database=postgres://${AUTH_POSTGRES_USER:-auth}:${AUTH_POSTGRES_PASSWORD:-password}@auth-postgres:5432/${AUTH_POSTGRES_DB:-auth_db}?sslmode=disable
+      - up
+    depends_on:
+      auth-postgres:
+        condition: service_healthy
+    restart: "no"
+
+  auth-service:
+    build:
+      context: ./auth_service
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: postgres://${AUTH_POSTGRES_USER:-auth}:${AUTH_POSTGRES_PASSWORD:-password}@auth-postgres:5432/${AUTH_POSTGRES_DB:-auth_db}?sslmode=disable
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
+    depends_on:
+      auth-migrate:
+        condition: service_completed_successfully
+    expose:
+      - "50051"
+    restart: unless-stopped
+
+  documents-postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${DOCUMENTS_POSTGRES_DB:-documents}
+      POSTGRES_USER: ${DOCUMENTS_POSTGRES_USER:-documents}
+      POSTGRES_PASSWORD: ${DOCUMENTS_POSTGRES_PASSWORD:-documents}
+    volumes:
+      - documents_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  documents-migrate:
+    image: migrate/migrate:v4.18.3
+    volumes:
+      - ./documents_service/migrations:/migrations:ro
+    command:
+      - -path=/migrations
+      - -database=postgres://${DOCUMENTS_POSTGRES_USER:-documents}:${DOCUMENTS_POSTGRES_PASSWORD:-documents}@documents-postgres:5432/${DOCUMENTS_POSTGRES_DB:-documents}?sslmode=disable
+      - up
+    depends_on:
+      documents-postgres:
+        condition: service_healthy
+    restart: "no"
+
+  minio:
+    image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
+    command: server /data --console-address :9001
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-miniosecret}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+    restart: unless-stopped
+
+  minio-init:
+    image: quay.io/minio/mc:RELEASE.2025-08-13T08-35-41Z
+    depends_on:
+      - minio
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-miniosecret}
+      MINIO_BUCKET: ${MINIO_BUCKET:-documents}
+    entrypoint: /bin/sh
+    command:
+      - -ec
+      - |
+        until mc alias set local http://minio:9000 "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}"; do sleep 1; done
+        mc mb --ignore-existing "local/$${MINIO_BUCKET}"
+    restart: "no"
+
+  kafka-init:
+    image: apache/kafka:4.1.0
+    user: "0:0"
+    entrypoint:
+      - /bin/sh
+      - -ec
+    command:
+      - chown -R 1000:1000 /var/lib/kafka/data
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    
+    restart: "no"
+
+  kafka:
+    image: apache/kafka:4.1.0
+    hostname: kafka
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    environment:
+      CLUSTER_ID: ${KAFKA_CLUSTER_ID:-5L6g3nShT-eMCtK--X86sw}
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_LISTENERS: CONTROLLER://:29093,PLAINTEXT://:9092,PLAINTEXT_HOST://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:29093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    ports:
+      - "29092:29092"
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+  
+  kafka-topics-init:
+    image: apache/kafka:4.1.0
+
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+    entrypoint:
+      - /opt/kafka/bin/kafka-topics.sh
+
+    command:
+      - --bootstrap-server
+      - kafka:9092
+      - --create
+      - --if-not-exists
+      - --topic
+      - document.processing.requested
+      - --partitions
+      - "1"
+      - --replication-factor
+      - "1"
+
+    restart: "no"
+
+  document-service:
+    build:
+      context: ./documents_service
+      dockerfile: Dockerfile
+    depends_on:
+      documents-migrate:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+      kafka:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${DOCUMENTS_POSTGRES_USER:-documents}:${DOCUMENTS_POSTGRES_PASSWORD:-documents}@documents-postgres:5432/${DOCUMENTS_POSTGRES_DB:-documents}?sslmode=disable
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_REGION: us-east-1
+      MINIO_BUCKET: ${MINIO_BUCKET:-documents}
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-minio}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-miniosecret}
+      KAFKA_BROKERS: kafka:9092
+    expose:
+      - "8080"
+    ports:
+      - "8081:8080"
+    restart: unless-stopped
+
+  qdrant:
+    image: qdrant/qdrant:v1.19.1
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    restart: unless-stopped
+
+  ollama:
+    image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
+    expose:
+      - "11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    healthcheck:
+      test:
+        - CMD
+        - ollama
+        - list
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+
+  ollama-model-init:
+    image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    command:
+      - pull
+      - ${OLLAMA_MODEL:-nomic-embed-text:v1.5}
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: "no"
+
+  process-worker-service:
+    build:
+      context: ./proccess_worker_service
+      dockerfile: Dockerfile
+    environment:
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-minio}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-miniosecret}
+      KAFKA_BROKERS: kafka:9092
+      QDRANT_HOST: qdrant
+      QDRANT_PORT: 6334
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-nomic-embed-text:v1.5}
+      EMBEDDING_DIMENSIONS: 768
+    depends_on:
+      kafka:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+      ollama-model-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  api-gateway:
+    build:
+      context: ./api_gateway
+      dockerfile: Dockerfile
+    environment:
+      AUTH_SERVICE_ADDRESS: auth-service:50051
+      SERVER_ADDRESS: :8080
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+    depends_on:
+      - auth-service
+      - document-service
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+volumes:
+  auth_postgres_data:
+  documents_postgres_data:
+  minio_data:
+  kafka_data:
+  qdrant_data:
+  ollama_data:
