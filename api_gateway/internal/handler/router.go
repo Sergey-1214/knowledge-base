@@ -3,8 +3,9 @@ package handler
 import "net/http"
 
 type Router struct {
-	authHandler AuthHandlerI
-	jwtSecret   string
+	authHandler     AuthHandlerI
+	documentHandler DocumentHandlerI
+	jwtSecret       string
 }
 
 type AuthHandlerI interface {
@@ -14,8 +15,22 @@ type AuthHandlerI interface {
 	Logout(w http.ResponseWriter, r *http.Request)
 }
 
-func NewRouter(authHandler AuthHandlerI, jwtSecret string) *Router {
-	return &Router{authHandler: authHandler, jwtSecret: jwtSecret}
+type DocumentHandlerI interface {
+	Upload(w http.ResponseWriter, r *http.Request)
+	List(w http.ResponseWriter, r *http.Request)
+	Download(w http.ResponseWriter, r *http.Request)
+}
+
+func NewRouter(
+	authHandler AuthHandlerI,
+	documentHandler DocumentHandlerI,
+	jwtSecret string,
+) *Router {
+	return &Router{
+		authHandler:     authHandler,
+		documentHandler: documentHandler,
+		jwtSecret:       jwtSecret,
+	}
 }
 
 func (r *Router) RegisterRoutes(router *http.ServeMux) {
@@ -23,4 +38,8 @@ func (r *Router) RegisterRoutes(router *http.ServeMux) {
 	router.HandleFunc("POST /login", r.authHandler.Login)
 	router.HandleFunc("POST /refresh", r.authHandler.RefreshToken)
 	router.HandleFunc("POST /logout", r.authHandler.Logout)
+
+	router.Handle("POST /documents", AuthMiddleware(r.jwtSecret, http.HandlerFunc(r.documentHandler.Upload)))
+	router.Handle("GET /documents", AuthMiddleware(r.jwtSecret, http.HandlerFunc(r.documentHandler.List)))
+	router.Handle("GET /documents/{id}", AuthMiddleware(r.jwtSecret, http.HandlerFunc(r.documentHandler.Download)))
 }
