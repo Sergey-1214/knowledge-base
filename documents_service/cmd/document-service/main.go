@@ -72,7 +72,7 @@ func main() {
 		fileStorage,
 		kafkaProducer,
 		cfg.Files.MaxUploadSizeBytes,
-		cfg.Files.AllowedMIMETypes,
+		cfg.Files.AllowedExtensions,
 	)
 	handler := httptransport.NewHandler(documentService, cfg.Files.MaxUploadSizeBytes, logger)
 
