@@ -3,11 +3,10 @@ server:
 
 files:
   max_upload_size_bytes: 20971520 # 20 MB
-  allowed_mime_types:
-    - application/pdf
-    - text/plain
-    - image/jpeg
-    - image/png
+  allowed_extensions:
+    - .pdf
+    - .txt
+    - .docx
 
 database:
   dsn: "postgres://documents:documents@localhost:5432/documents?sslmode=disable"

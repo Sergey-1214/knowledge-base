@@ -1,13 +1,11 @@
 package service
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"mime"
-	nethttp "net/http"
 	"path/filepath"
 	"strings"
 	"time"
@@ -34,11 +32,11 @@ type ProducerI interface {
 }
 
 type DocumentService struct {
-	repository       repository.DocumentRepository
-	storage          storage.FileStorage
-	producer         ProducerI
-	maxFileSize      int64
-	allowedMIMETypes map[string]struct{}
+	repository        repository.DocumentRepository
+	storage           storage.FileStorage
+	producer          ProducerI
+	maxFileSize       int64
+	allowedExtensions map[string]string
 }
 
 func NewDocumentService(
@@ -46,20 +44,23 @@ func NewDocumentService(
 	storage storage.FileStorage,
 	producer ProducerI,
 	maxFileSize int64,
-	allowedMIMETypes []string,
+	allowedExtensions []string,
 ) *DocumentService {
-	allowed := make(map[string]struct{}, len(allowedMIMETypes))
-	for _, allowedMIMEType := range allowedMIMETypes {
-		mediaType, _, _ := mime.ParseMediaType(allowedMIMEType)
-		allowed[strings.ToLower(mediaType)] = struct{}{}
+	allowed := make(map[string]string, len(allowedExtensions))
+	for _, allowedExtension := range allowedExtensions {
+		extension := strings.ToLower(strings.TrimSpace(allowedExtension))
+		contentType, _, err := mime.ParseMediaType(mime.TypeByExtension(extension))
+		if err == nil && contentType != "" {
+			allowed[extension] = contentType
+		}
 	}
 
 	return &DocumentService{
-		repository:       repository,
-		storage:          storage,
-		producer:         producer,
-		maxFileSize:      maxFileSize,
-		allowedMIMETypes: allowed,
+		repository:        repository,
+		storage:           storage,
+		producer:          producer,
+		maxFileSize:       maxFileSize,
+		allowedExtensions: allowed,
 	}
 }
 
@@ -86,23 +87,10 @@ func (s *DocumentService) Upload(ctx context.Context, input UploadInput) (domain
 		return domain.Document{}, ErrInvalidFilename
 	}
 
-	file := bufio.NewReader(input.File)
-	contentSample, err := file.Peek(512)
-	if err != nil && !errors.Is(err, io.EOF) {
-		return domain.Document{}, fmt.Errorf("read file content: %w", err)
-	}
-	if len(contentSample) == 0 {
-		return domain.Document{}, ErrEmptyFile
-	}
-
-	detectedContentType := nethttp.DetectContentType(contentSample)
-	detectedMIMEType, _, err := mime.ParseMediaType(detectedContentType)
-	if err != nil {
-		return domain.Document{}, fmt.Errorf("parse detected MIME type: %w", err)
-	}
-	detectedMIMEType = strings.ToLower(detectedMIMEType)
-	if _, allowed := s.allowedMIMETypes[detectedMIMEType]; !allowed {
-		return domain.Document{}, fmt.Errorf("%w: %s", ErrUnsupportedFileType, detectedMIMEType)
+	extension := strings.ToLower(filepath.Ext(filename))
+	contentType, allowed := s.allowedExtensions[extension]
+	if !allowed {
+		return domain.Document{}, fmt.Errorf("%w: %s", ErrUnsupportedFileType, extension)
 	}
 
 	documentID := uuid.NewString()
@@ -110,7 +98,7 @@ func (s *DocumentService) Upload(ctx context.Context, input UploadInput) (domain
 		ID:          documentID,
 		OwnerID:     input.OwnerID,
 		Filename:    filename,
-		ContentType: detectedMIMEType,
+		ContentType: contentType,
 		SizeBytes:   input.SizeBytes,
 		StorageKey:  fmt.Sprintf("documents/%s/%s", documentID, filename),
 		Status:      domain.DocumentStatusUploading,
@@ -126,7 +114,7 @@ func (s *DocumentService) Upload(ctx context.Context, input UploadInput) (domain
 		document.StorageKey,
 		document.ContentType,
 		document.SizeBytes,
-		file,
+		input.File,
 	); err != nil {
 		saveFileError := fmt.Errorf("save file: %w", err)
 		statusContext, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
