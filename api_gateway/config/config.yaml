@@ -3,3 +3,6 @@ server:
 
 auth_service:
   address: "localhost:50051"
+
+document_service:
+  address: "http://localhost:8081"

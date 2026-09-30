@@ -8,8 +8,9 @@ import (
 )
 
 type Config struct {
-	Server      ServerConfig      `yaml:"server"`
-	AuthService AuthServiceConfig `yaml:"auth_service"`
+	Server          ServerConfig          `yaml:"server"`
+	AuthService     AuthServiceConfig     `yaml:"auth_service"`
+	DocumentService DocumentServiceConfig `yaml:"document_service"`
 }
 
 type ServerConfig struct {
@@ -17,6 +18,10 @@ type ServerConfig struct {
 }
 
 type AuthServiceConfig struct {
+	Address string `yaml:"address"`
+}
+
+type DocumentServiceConfig struct {
 	Address string `yaml:"address"`
 }
 
@@ -42,6 +47,9 @@ func Load(path string) (Config, error) {
 	if cfg.AuthService.Address == "" {
 		return Config{}, fmt.Errorf("auth_service.address is required")
 	}
+	if cfg.DocumentService.Address == "" {
+		return Config{}, fmt.Errorf("document_service.address is required")
+	}
 
 	return cfg, nil
 }
@@ -52,5 +60,8 @@ func applyEnvironment(cfg *Config) {
 	}
 	if value := os.Getenv("AUTH_SERVICE_ADDRESS"); value != "" {
 		cfg.AuthService.Address = value
+	}
+	if value := os.Getenv("DOCUMENT_SERVICE_ADDRESS"); value != "" {
+		cfg.DocumentService.Address = value
 	}
 }

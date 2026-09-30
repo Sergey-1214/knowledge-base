@@ -40,13 +40,19 @@ func main() {
 	if err != nil {
 		log.Fatal("failed to connect to auth service")
 	}
+	defer conn.Close()
 
 	grpcAuthServiceClient := authv1.NewAuthServiceClient(conn)
 	authClient := client.NewAuthClient(grpcAuthServiceClient)
+	documentClient, err := client.NewDocumentClient(cfg.DocumentService.Address, http.DefaultTransport, logger)
+	if err != nil {
+		log.Fatal(err)
+	}
 
 	authHandler := handler.NewAuthHandler(authClient)
+	documentHandler := handler.NewDocumentHandler(documentClient)
 	mux := http.NewServeMux()
-	router := handler.NewRouter(authHandler, jwtSecret)
+	router := handler.NewRouter(authHandler, documentHandler, jwtSecret)
 	router.RegisterRoutes(mux)
 	handler := handler.RequestIDMiddleware(handler.LoggingMiddleware(logger, mux))
 	server := &http.Server{
