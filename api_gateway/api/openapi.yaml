@@ -1,0 +1,573 @@
+openapi: 3.0.3
+info:
+  title: Knowledge Base API Gateway
+  version: 1.0.0
+  description: |
+    Public HTTP API for authentication and document management.
+    Document endpoints require an HS256 access token returned by `/login`
+    or `/refresh`.
+servers:
+  - url: /
+    description: Current API Gateway
+tags:
+  - name: Authentication
+  - name: Documents
+
+paths:
+  /register:
+    post:
+      tags: [Authentication]
+      summary: Register a user
+      operationId: register
+      parameters:
+        - $ref: '#/components/parameters/RequestID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: User registered
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestText'
+        '409':
+          $ref: '#/components/responses/ConflictText'
+        '500':
+          $ref: '#/components/responses/InternalErrorText'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableText'
+
+  /login:
+    post:
+      tags: [Authentication]
+      summary: Log in
+      operationId: login
+      parameters:
+        - $ref: '#/components/parameters/RequestID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Authentication tokens issued
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestText'
+        '401':
+          $ref: '#/components/responses/UnauthorizedText'
+        '500':
+          $ref: '#/components/responses/InternalErrorText'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableText'
+
+  /refresh:
+    post:
+      tags: [Authentication]
+      summary: Refresh authentication tokens
+      operationId: refreshToken
+      parameters:
+        - $ref: '#/components/parameters/RequestID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+      responses:
+        '200':
+          description: New authentication tokens issued
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+        '400':
+          $ref: '#/components/responses/BadRequestText'
+        '401':
+          $ref: '#/components/responses/UnauthorizedText'
+        '500':
+          $ref: '#/components/responses/InternalErrorText'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableText'
+
+  /logout:
+    post:
+      tags: [Authentication]
+      summary: Revoke a refresh token
+      operationId: logout
+      parameters:
+        - $ref: '#/components/parameters/RequestID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+      responses:
+        '204':
+          description: Refresh token revoked
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+        '400':
+          $ref: '#/components/responses/BadRequestText'
+        '401':
+          $ref: '#/components/responses/UnauthorizedText'
+        '500':
+          $ref: '#/components/responses/InternalErrorText'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableText'
+
+  /documents:
+    post:
+      tags: [Documents]
+      summary: Upload a document
+      description: |
+        The service detects the media type from the file contents. Supported
+        types are PDF, plain text, JPEG, and PNG; the configured maximum size
+        is 20 MiB.
+      operationId: uploadDocument
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RequestID'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Document uploaded
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+        '400':
+          $ref: '#/components/responses/BadRequestJSON'
+        '401':
+          $ref: '#/components/responses/UnauthorizedJSON'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalErrorJSON'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableJSON'
+        '504':
+          $ref: '#/components/responses/GatewayTimeoutJSON'
+    get:
+      tags: [Documents]
+      summary: List the current user's documents
+      operationId: listDocuments
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RequestID'
+        - name: page
+          in: query
+          description: One-based page number.
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          description: Number of documents per page.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Page of documents
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentPage'
+        '400':
+          $ref: '#/components/responses/BadRequestJSON'
+        '401':
+          $ref: '#/components/responses/UnauthorizedJSON'
+        '500':
+          $ref: '#/components/responses/InternalErrorJSON'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableJSON'
+        '504':
+          $ref: '#/components/responses/GatewayTimeoutJSON'
+
+  /documents/{id}:
+    get:
+      tags: [Documents]
+      summary: Download a document
+      operationId: downloadDocument
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RequestID'
+        - name: id
+          in: path
+          required: true
+          description: Document identifier.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Document contents
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+            Content-Disposition:
+              description: Attachment disposition containing the original filename.
+              schema:
+                type: string
+            Content-Length:
+              description: File size in bytes.
+              schema:
+                type: integer
+                format: int64
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            text/plain:
+              schema:
+                type: string
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/BadRequestJSON'
+        '401':
+          $ref: '#/components/responses/UnauthorizedJSON'
+        '404':
+          $ref: '#/components/responses/NotFoundJSON'
+        '500':
+          $ref: '#/components/responses/InternalErrorJSON'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableJSON'
+        '504':
+          $ref: '#/components/responses/GatewayTimeoutJSON'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    RequestID:
+      name: X-Request-ID
+      in: header
+      required: false
+      description: Optional correlation ID. The gateway generates one when omitted.
+      schema:
+        type: string
+        maxLength: 255
+
+  headers:
+    RequestID:
+      description: Correlation ID supplied by the client or generated by the gateway.
+      schema:
+        type: string
+
+  schemas:
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          example: user@example.com
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 72
+          example: correct-horse-battery-staple
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          example: user@example.com
+        password:
+          type: string
+          format: password
+          minLength: 1
+          maxLength: 72
+          example: correct-horse-battery-staple
+    RefreshTokenRequest:
+      type: object
+      additionalProperties: false
+      required: [refresh_token]
+      properties:
+        refresh_token:
+          type: string
+          minLength: 1
+          maxLength: 512
+    RegisterResponse:
+      type: object
+      required: [id, email, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        created_at:
+          type: string
+          format: date-time
+    TokenPair:
+      type: object
+      required: [access_token, refresh_token]
+      properties:
+        access_token:
+          type: string
+        refresh_token:
+          type: string
+    LoginResponse:
+      allOf:
+        - $ref: '#/components/schemas/TokenPair'
+        - type: object
+          required: [expires_at]
+          properties:
+            expires_at:
+              type: integer
+              format: int64
+              description: Access token expiration as a Unix timestamp in seconds.
+              example: 1790863200
+    Document:
+      type: object
+      required: [id, owner_id, filename, content_type, size_bytes, status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        owner_id:
+          type: string
+          format: uuid
+        filename:
+          type: string
+          example: example.pdf
+        content_type:
+          type: string
+          enum: [application/pdf, text/plain, image/jpeg, image/png]
+        size_bytes:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 20971520
+        status:
+          type: string
+          enum: [uploading, ready, failed]
+        created_at:
+          type: string
+          format: date-time
+    DocumentPage:
+      type: object
+      required: [items, pagination]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Document'
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+    Pagination:
+      type: object
+      required: [page, page_size, total, total_pages]
+      properties:
+        page:
+          type: integer
+          minimum: 1
+        page_size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+        total_pages:
+          type: integer
+          minimum: 0
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+
+  responses:
+    BadRequestText:
+      description: Invalid request body or field values
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+      content:
+        text/plain:
+          schema:
+            type: string
+    UnauthorizedText:
+      description: Invalid credentials or token
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+      content:
+        text/plain:
+          schema:
+            type: string
+    ConflictText:
+      description: A user with this email already exists
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+      content:
+        text/plain:
+          schema:
+            type: string
+    InternalErrorText:
+      description: Internal server error
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+      content:
+        text/plain:
+          schema:
+            type: string
+    ServiceUnavailableText:
+      description: A downstream service is unavailable or its deadline was exceeded
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+      content:
+        text/plain:
+          schema:
+            type: string
+    BadRequestJSON:
+      description: Invalid request parameters or body
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    UnauthorizedJSON:
+      description: A valid bearer access token is required
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFoundJSON:
+      description: Document not found
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    PayloadTooLarge:
+      description: File exceeds the configured 20 MiB limit
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    UnsupportedMediaType:
+      description: File content type is not supported
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InternalErrorJSON:
+      description: Internal server error
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ServiceUnavailableJSON:
+      description: Document service is unavailable
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    GatewayTimeoutJSON:
+      description: Document service timed out
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
