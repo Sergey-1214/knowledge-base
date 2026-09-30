@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"mime"
 	"os"
+	"path/filepath"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -21,7 +23,7 @@ type ServerConfig struct {
 
 type FileConfig struct {
 	MaxUploadSizeBytes int64    `yaml:"max_upload_size_bytes"`
-	AllowedMIMETypes   []string `yaml:"allowed_mime_types"`
+	AllowedExtensions  []string `yaml:"allowed_extensions"`
 }
 
 type DatabaseConfig struct {
@@ -58,12 +60,17 @@ func Load(path string) (Config, error) {
 	if cfg.Files.MaxUploadSizeBytes <= 0 {
 		return Config{}, fmt.Errorf("files.max_upload_size_bytes must be positive")
 	}
-	if len(cfg.Files.AllowedMIMETypes) == 0 {
-		return Config{}, fmt.Errorf("files.allowed_mime_types must not be empty")
+	if len(cfg.Files.AllowedExtensions) == 0 {
+		return Config{}, fmt.Errorf("files.allowed_extensions must not be empty")
 	}
-	for _, allowedMIMEType := range cfg.Files.AllowedMIMETypes {
-		if _, _, err := mime.ParseMediaType(allowedMIMEType); err != nil {
-			return Config{}, fmt.Errorf("invalid allowed MIME type %q: %w", allowedMIMEType, err)
+	for _, allowedExtension := range cfg.Files.AllowedExtensions {
+		extension := strings.ToLower(strings.TrimSpace(allowedExtension))
+		if extension == "" || extension == "." || !strings.HasPrefix(extension, ".") ||
+			filepath.Ext("file"+extension) != extension {
+			return Config{}, fmt.Errorf("invalid allowed file extension %q", allowedExtension)
+		}
+		if mime.TypeByExtension(extension) == "" {
+			return Config{}, fmt.Errorf("no MIME type registered for extension %q", allowedExtension)
 		}
 	}
 	if cfg.Database.DSN == "" {
