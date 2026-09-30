@@ -245,6 +245,7 @@ services:
       dockerfile: Dockerfile
     environment:
       AUTH_SERVICE_ADDRESS: auth-service:50051
+      DOCUMENT_SERVICE_ADDRESS: http://document-service:8080
       SERVER_ADDRESS: :8080
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
     depends_on:
