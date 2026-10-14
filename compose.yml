@@ -84,6 +84,36 @@ services:
         condition: service_healthy
     restart: "no"
 
+  chat-postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${CHAT_POSTGRES_DB:-chat_db}
+      POSTGRES_USER: ${CHAT_POSTGRES_USER:-chat}
+      POSTGRES_PASSWORD: ${CHAT_POSTGRES_PASSWORD:-password}
+    volumes:
+      - chat_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  chat-migrate:
+    image: migrate/migrate:v4.18.3
+    volumes:
+      - ./ai_chat_service/migrations:/migrations:ro
+    command:
+      - -path=/migrations
+      - -database=postgres://${CHAT_POSTGRES_USER:-chat}:${CHAT_POSTGRES_PASSWORD:-password}@chat-postgres:5432/${CHAT_POSTGRES_DB:-chat_db}?sslmode=disable
+      - up
+    depends_on:
+      chat-postgres:
+        condition: service_healthy
+    restart: "no"
+
   minio:
     <<: *minio-image
     command: server /data --console-address :9001
@@ -210,6 +240,22 @@ services:
       - "8081:8080"
     restart: unless-stopped
 
+  ai-chat-service:
+    build:
+      context: ./ai_chat_service
+      dockerfile: Dockerfile
+    depends_on:
+      chat-migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgres://${CHAT_POSTGRES_USER:-chat}:${CHAT_POSTGRES_PASSWORD:-password}@chat-postgres:5432/${CHAT_POSTGRES_DB:-chat_db}?sslmode=disable
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+    expose:
+      - "8083"
+    ports:
+      - "8083:8083"
+    restart: unless-stopped
+
   process-worker-service:
     build:
       context: ./proccess_worker_service
@@ -303,6 +349,7 @@ services:
 volumes:
   auth_postgres_data:
   documents_postgres_data:
+  chat_postgres_data:
   minio_data:
   kafka_data:
   qdrant_data:
