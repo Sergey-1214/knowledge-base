@@ -210,6 +210,42 @@ services:
       - "8081:8080"
     restart: unless-stopped
 
+  process-worker-service:
+    build:
+      context: ./proccess_worker_service
+      dockerfile: Dockerfile
+    depends_on:
+      kafka-topics-init:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+      ollama-model-init:
+        condition: service_completed_successfully
+      qdrant:
+        condition: service_started
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      KAFKA_BROKERS: kafka:9092
+      KAFKA_CONSUMER_GROUP: process-worker-service
+      KAFKA_TOPIC: document.processing.requested
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_REGION: us-east-1
+      MINIO_BUCKET: ${MINIO_BUCKET:-documents}
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-minio}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-miniosecret}
+      QDRANT_HOST: qdrant
+      QDRANT_PORT: "6334"
+      EMBEDDING_DIMENSIONS: "768"
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-nomic-embed-text:v1.5}
+      OLLAMA_BATCH_SIZE: "8"
+      OLLAMA_REQUEST_TIMEOUT: 2m
+    expose:
+      - "8082"
+    ports:
+      - "8082:8082"
+    restart: unless-stopped
+
   qdrant:
     image: qdrant/qdrant:v1.19.1
     ports:

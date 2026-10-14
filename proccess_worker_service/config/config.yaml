@@ -1,0 +1,4 @@
+storage:
+  endpoint: "http://minio:9000"
+  region: "us-east-1"
+  bucket: "documents"
