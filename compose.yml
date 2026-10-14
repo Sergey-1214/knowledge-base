@@ -248,6 +248,83 @@ services:
         condition: service_healthy
     restart: "no"
 
+  process-worker-service:
+    build:
+      context: ./proccess_worker_service
+      dockerfile: Dockerfile
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_REGION: us-east-1
+      MINIO_BUCKET: ${MINIO_BUCKET:-documents}
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-minio}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-miniosecret}
+      KAFKA_BROKERS: kafka:9092
+      KAFKA_TOPIC: document.processing.requested
+      KAFKA_CONSUMER_GROUP: process-worker-service
+      QDRANT_HOST: qdrant
+      QDRANT_PORT: 6334
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-nomic-embed-text:v1.5}
+      OLLAMA_REQUEST_TIMEOUT: ${OLLAMA_REQUEST_TIMEOUT:-2m}
+      OLLAMA_BATCH_SIZE: ${OLLAMA_BATCH_SIZE:-8}
+      EMBEDDING_DIMENSIONS: 768
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+      kafka-topics-init:
+        condition: service_completed_successfully
+      qdrant:
+        condition: service_started
+      ollama-model-init:
+        condition: service_completed_successfully
+    ports:
+      - "8082:8082"
+    restart: unless-stopped
+
+  ai-chat-postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${AI_CHAT_POSTGRES_DB:-chat_db}
+      POSTGRES_USER: ${AI_CHAT_POSTGRES_USER:-chat}
+      POSTGRES_PASSWORD: ${AI_CHAT_POSTGRES_PASSWORD:-password}
+    volumes:
+      - ai_chat_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  ai-chat-migrate:
+    image: migrate/migrate:v4.18.3
+    volumes:
+      - ./ai_chat_service/migrations:/migrations:ro
+    command:
+      - -path=/migrations
+      - -database=postgres://${AI_CHAT_POSTGRES_USER:-chat}:${AI_CHAT_POSTGRES_PASSWORD:-password}@ai-chat-postgres:5432/${AI_CHAT_POSTGRES_DB:-chat_db}?sslmode=disable
+      - up
+    depends_on:
+      ai-chat-postgres:
+        condition: service_healthy
+    restart: "no"
+
+  ai-chat-service:
+    build:
+      context: ./ai_chat_service
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: postgres://${AI_CHAT_POSTGRES_USER:-chat}:${AI_CHAT_POSTGRES_PASSWORD:-password}@ai-chat-postgres:5432/${AI_CHAT_POSTGRES_DB:-chat_db}?sslmode=disable
+    depends_on:
+      ai-chat-migrate:
+        condition: service_completed_successfully
+    ports:
+      - "8083:8083"
+    restart: unless-stopped
+
   api-gateway:
     build:
       context: ./api_gateway
@@ -271,3 +348,4 @@ volumes:
   kafka_data:
   qdrant_data:
   ollama_data:
+  ai_chat_postgres_data:
