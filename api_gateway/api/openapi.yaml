@@ -143,9 +143,9 @@ paths:
       tags: [Documents]
       summary: Upload a document
       description: |
-        The service detects the media type from the file contents. Supported
-        types are PDF, plain text, JPEG, and PNG; the configured maximum size
-        is 20 MiB.
+        The service determines the media type from the filename extension.
+        Supported extensions are PDF, TXT, JPEG, PNG, and DOCX; the configured
+        maximum size is 20 MiB.
       operationId: uploadDocument
       security:
         - bearerAuth: []
@@ -281,6 +281,10 @@ paths:
               schema:
                 type: string
                 format: binary
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
         '400':
           $ref: '#/components/responses/BadRequestJSON'
         '401':
@@ -406,7 +410,7 @@ components:
           example: example.pdf
         content_type:
           type: string
-          enum: [application/pdf, text/plain, image/jpeg, image/png]
+          enum: [application/pdf, text/plain, image/jpeg, image/png, application/vnd.openxmlformats-officedocument.wordprocessingml.document]
         size_bytes:
           type: integer
           format: int64

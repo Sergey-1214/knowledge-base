@@ -54,7 +54,7 @@ func main() {
 	mux := http.NewServeMux()
 	router := handler.NewRouter(authHandler, documentHandler, jwtSecret)
 	router.RegisterRoutes(mux)
-	handler := handler.RequestIDMiddleware(handler.LoggingMiddleware(logger, mux))
+	handler := handler.RequestIDMiddleware(handler.LoggingMiddleware(logger, handler.CORSMiddleware(mux)))
 	server := &http.Server{
 		Addr:    cfg.Server.Address,
 		Handler: handler,
