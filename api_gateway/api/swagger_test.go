@@ -34,6 +34,7 @@ func TestOpenAPISpec(t *testing.T) {
 
 	wantPaths := []string{
 		"/register", "/login", "/refresh", "/logout", "/documents", "/documents/{id}",
+		"/chats", "/chats/{chat_id}/messages",
 	}
 	for _, path := range wantPaths {
 		if _, ok := document.Paths[path]; !ok {

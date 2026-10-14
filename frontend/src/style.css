@@ -314,6 +314,41 @@ header div {
   padding: 15px 17px;
   transition: 0.2s;
 }
+.document-button {
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.muted { color: var(--muted); }
+.error-message { color: var(--danger) !important; margin: 12px 0 !important; }
+.error-banner {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  color: #f0a3a6;
+  background: #573133;
+  padding: 12px 15px;
+  border-radius: 8px;
+  margin: 0 0 16px;
+}
+.error-banner button { background: none; color: inherit; font-size: 20px; }
+.pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  color: var(--muted);
+  margin: 22px 0;
+  font-size: 12px;
+}
+.detail-card { width: min(700px, 100%); }
+.detail-card h2 { padding-right: 35px; overflow-wrap: anywhere; }
+.detail-card > .muted { margin-top: 7px; }
+.detail-preview .doc-icon { width: 62px; height: 72px; font-size: 16px; }
+.settings-page { min-height: calc(100vh - 74px); }
+.settings-page .settings-card { margin-top: 24px; }
 .document:hover,
 .history-item:hover {
   border-color: var(--gold);
@@ -430,6 +465,12 @@ header div {
   padding: 12px 8px;
   border-bottom: 1px solid var(--line);
   cursor: pointer;
+  display: block;
+  width: 100%;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
 }
 .chat-row.active {
   color: var(--gold2);
@@ -477,6 +518,12 @@ header div {
 }
 .history-item {
   cursor: pointer;
+}
+.history-button {
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  text-align: left;
 }
 .history-item div {
   flex: 1;
@@ -613,6 +660,7 @@ body.light .message.user {
     transform: translateX(-100%);
     transition: 0.25s;
   }
+  aside.sidebar-open { transform: none; }
   body.menu-open aside {
     transform: none;
   }
@@ -661,4 +709,5 @@ body.light .message.user {
   .meta {
     grid-template-columns: 1fr;
   }
+  .pagination { flex-wrap: wrap; }
 }
