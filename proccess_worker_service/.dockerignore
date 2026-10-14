@@ -1,0 +1,6 @@
+.git
+.env
+.tmp
+**/*_test.go
+*.exe
+*.test
