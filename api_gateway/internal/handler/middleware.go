@@ -19,6 +19,24 @@ const (
 	userIDContextKey    contextKey = "user_id"
 )
 
+func CORSMiddleware(next nethttp.Handler) nethttp.Handler {
+	return nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		headers := w.Header()
+		headers.Set("Access-Control-Allow-Origin", "*")
+		headers.Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		headers.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Request-ID")
+		headers.Set("Access-Control-Expose-Headers", "Content-Disposition, X-Request-ID")
+		headers.Set("Access-Control-Max-Age", "86400")
+
+		if r.Method == nethttp.MethodOptions {
+			w.WriteHeader(nethttp.StatusNoContent)
+			return
+		}
+
+		next.ServeHTTP(w, r)
+	})
+}
+
 func RequestIDMiddleware(next nethttp.Handler) nethttp.Handler {
 	return nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
 		requestID := r.Header.Get("X-Request-ID")
