@@ -1,0 +1,367 @@
+openapi: 3.0.3
+info:
+  title: AI Chat Service API
+  version: 1.0.0
+  description: |
+    HTTP API for creating chats, sending messages, and reading chat history.
+    Every `/api/v1` operation requires an HS256 Bearer access token issued by
+    the Auth Service. Creating a message queues asynchronous generation of an
+    assistant response and returns the accepted user message immediately.
+servers:
+  - url: /
+    description: Current AI Chat Service
+  - url: http://localhost:8083
+    description: Local development
+tags:
+  - name: Service
+    description: Service health checks.
+  - name: Chats
+    description: Chat lifecycle and history.
+  - name: Messages
+    description: User and assistant messages.
+security:
+  - bearerAuth: []
+
+paths:
+  /healthz:
+    get:
+      tags: [Service]
+      summary: Check service health
+      operationId: healthCheck
+      security: []
+      responses:
+        '200':
+          description: Service is running
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example:
+                status: ok
+
+  /api/v1/chats:
+    post:
+      tags: [Chats]
+      summary: Create a chat
+      operationId: createChat
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateChatRequest'
+            examples:
+              namedChat:
+                summary: Create a named chat
+                value:
+                  name: Product documentation
+      responses:
+        '201':
+          description: Chat created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Chat'
+              examples:
+                created:
+                  $ref: '#/components/examples/Chat'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/chats/{chatID}:
+    parameters:
+      - $ref: '#/components/parameters/ChatID'
+    get:
+      tags: [Chats]
+      summary: Get a chat
+      operationId: getChat
+      responses:
+        '200':
+          description: Chat details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Chat'
+              examples:
+                chat:
+                  $ref: '#/components/examples/Chat'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/ChatNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [Chats]
+      summary: Delete a chat
+      description: Deletes the chat and its messages.
+      operationId: deleteChat
+      responses:
+        '204':
+          description: Chat deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/ChatNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/chats/{chatID}/messages:
+    get:
+      tags: [Chats, Messages]
+      summary: List messages in a chat
+      operationId: listChatMessages
+      parameters:
+        - $ref: '#/components/parameters/ChatID'
+        - name: limit
+          in: query
+          description: Maximum number of messages to return.
+          schema:
+            type: integer
+            format: int64
+            default: 50
+          example: 20
+        - name: offset
+          in: query
+          description: Number of messages to skip.
+          schema:
+            type: integer
+            format: int64
+            default: 0
+          example: 0
+      responses:
+        '200':
+          description: Messages in the chat; an empty chat returns an empty array.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Message'
+              example: []
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/ChatNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/messages:
+    post:
+      tags: [Messages]
+      summary: Send a user message
+      description: |
+        Stores the user message and queues generation of an assistant response.
+        Poll the returned chat's messages or the assistant message resource to
+        observe the generated response.
+      operationId: createMessage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMessageRequest'
+            example:
+              chat_id: 32e4a4e8-5b1e-48cd-b80d-b9544b15bd72
+              text: Summarize the uploaded documents.
+      responses:
+        '202':
+          description: User message accepted and assistant generation queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+              examples:
+                accepted:
+                  $ref: '#/components/examples/UserMessage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/messages/{messageID}:
+    get:
+      tags: [Messages]
+      summary: Get a message
+      operationId: getMessage
+      parameters:
+        - $ref: '#/components/parameters/MessageID'
+      responses:
+        '200':
+          description: Message details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+              examples:
+                message:
+                  $ref: '#/components/examples/UserMessage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/MessageNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: HS256 access token issued by the Auth Service.
+
+  parameters:
+    ChatID:
+      name: chatID
+      in: path
+      required: true
+      description: Chat identifier.
+      schema:
+        type: string
+        format: uuid
+      example: 32e4a4e8-5b1e-48cd-b80d-b9544b15bd72
+    MessageID:
+      name: messageID
+      in: path
+      required: true
+      description: Message identifier.
+      schema:
+        type: string
+        format: uuid
+      example: a09098bc-a71d-4424-914f-c8f70d5e5bcf
+
+  schemas:
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+    CreateChatRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          nullable: true
+          maxLength: 256
+          description: Human-readable chat name.
+          example: Product documentation
+    CreateMessageRequest:
+      type: object
+      required: [chat_id, text]
+      properties:
+        chat_id:
+          type: string
+          format: uuid
+          description: Chat that receives the message.
+        text:
+          type: string
+          description: Message text.
+          example: Summarize the uploaded documents.
+    Chat:
+      type: object
+      required: [id, user_id, name, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 256
+        created_at:
+          type: string
+          format: date-time
+    Message:
+      type: object
+      required: [id, role, chat_id, author_id, text, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum: [user, assistant]
+        chat_id:
+          type: string
+          format: uuid
+        author_id:
+          type: string
+          format: uuid
+        text:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+  examples:
+    Chat:
+      value:
+        id: 32e4a4e8-5b1e-48cd-b80d-b9544b15bd72
+        user_id: 64455c56-a15e-42da-a401-2f6e9b5db27d
+        name: Product documentation
+        created_at: '2026-10-14T09:30:00Z'
+    UserMessage:
+      value:
+        id: a09098bc-a71d-4424-914f-c8f70d5e5bcf
+        role: user
+        chat_id: 32e4a4e8-5b1e-48cd-b80d-b9544b15bd72
+        author_id: 64455c56-a15e-42da-a401-2f6e9b5db27d
+        text: Summarize the uploaded documents.
+        created_at: '2026-10-14T09:31:00Z'
+
+  responses:
+    BadRequest:
+      description: Request body, identifier, or query parameter is invalid.
+      content:
+        text/plain:
+          schema:
+            type: string
+          example: invalid chat id
+    Unauthorized:
+      description: A valid, non-expired Bearer access token is required.
+      content:
+        text/plain:
+          schema:
+            type: string
+          example: valid bearer token is required
+    ChatNotFound:
+      description: Chat does not exist or does not belong to the current user.
+      content:
+        text/plain:
+          schema:
+            type: string
+          example: chat not found
+    MessageNotFound:
+      description: Message does not exist or is not accessible to the current user.
+      content:
+        text/plain:
+          schema:
+            type: string
+          example: message not found
+    InternalError:
+      description: Internal server error.
+      content:
+        text/plain:
+          schema:
+            type: string
+          example: internal server error
