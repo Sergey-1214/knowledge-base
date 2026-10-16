@@ -52,7 +52,7 @@ func (r *ChatRepository) DeleteChat(ctx context.Context, chatID uuid.UUID, userI
 	}
 
 	if result.RowsAffected() == 0 {
-		return errors.New("chat not found")
+		return domain.ChatNotFoundErr
 	}
 
 	return nil
