@@ -15,6 +15,9 @@ import (
 	"time"
 
 	"github.com/Sergey-1214/knowledge-base/ai-chat-service/internal/config"
+	"github.com/Sergey-1214/knowledge-base/ai-chat-service/internal/infrastructure/llm/deepseek"
+	ssehub "github.com/Sergey-1214/knowledge-base/ai-chat-service/internal/infrastructure/sse_hub"
+	workerserviceclient "github.com/Sergey-1214/knowledge-base/ai-chat-service/internal/infrastructure/worker_service_client"
 	"github.com/Sergey-1214/knowledge-base/ai-chat-service/internal/repository/postgres"
 	"github.com/Sergey-1214/knowledge-base/ai-chat-service/internal/router"
 	"github.com/Sergey-1214/knowledge-base/ai-chat-service/internal/service"
@@ -38,6 +41,9 @@ func run(logger *slog.Logger) error {
 	if strings.TrimSpace(cfg.JWTSecret) == "" {
 		return fmt.Errorf("JWT_SECRET is required")
 	}
+	if strings.TrimSpace(cfg.DeepseekAPIKey) == "" {
+		return fmt.Errorf("DEEPSEEK_API_KEY is required")
+	}
 
 	db, err := postgres.NewDB(*cfg)
 	if err != nil {
@@ -49,6 +55,9 @@ func run(logger *slog.Logger) error {
 	messageRepository := postgres.NewMessageRepository(db)
 	generationJobsRepository := postgres.NewGenerationJobsRepository(db)
 	txManager := postgres.NewTxManager(db.Pool)
+	eventPublisher := postgres.NewMessageEventPublisher(db)
+	hub := ssehub.NewSSEHub()
+	eventListener := postgres.NewMessageEventListener(db, hub)
 
 	chatService := service.NewChatService(chatRepository)
 	messageService := service.NewMessageService(
@@ -59,7 +68,15 @@ func run(logger *slog.Logger) error {
 	)
 
 	chatHandler := router.NewChatHandler(chatService)
-	messageHandler := router.NewMessageHandler(messageService)
+	messageHandler := router.NewMessageHandler(messageService, chatService, hub)
+	worker := service.NewGenerationJobs(
+		generationJobsRepository,
+		messageRepository,
+		workerserviceclient.NewClient(cfg.ProcessingURL, cfg.JWTSecret),
+		deepseek.NewDeepseekClient(cfg.DeepseekAPIKey, cfg.DeepseekModel, cfg.DeepseekBaseURL),
+		txManager,
+		eventPublisher,
+	)
 
 	server := &http.Server{
 		Addr:              net.JoinHostPort(cfg.Server.Host, strconv.Itoa(cfg.Server.Port)),
@@ -72,6 +89,16 @@ func run(logger *slog.Logger) error {
 
 	shutdownSignal, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	workerDone := make(chan struct{})
+	listenerDone := make(chan struct{})
+	go func() {
+		defer close(workerDone)
+		worker.Run(shutdownSignal, cfg.GenerationWorkers)
+	}()
+	go func() {
+		defer close(listenerDone)
+		eventListener.Run(shutdownSignal)
+	}()
 
 	serverError := make(chan error, 1)
 	go func() {
@@ -82,6 +109,7 @@ func run(logger *slog.Logger) error {
 	select {
 	case err := <-serverError:
 		if !errors.Is(err, http.ErrServerClosed) {
+			stop()
 			return fmt.Errorf("serve HTTP: %w", err)
 		}
 		return nil
@@ -93,6 +121,16 @@ func run(logger *slog.Logger) error {
 
 	if err := server.Shutdown(shutdownCtx); err != nil {
 		return fmt.Errorf("shutdown HTTP server: %w", err)
+	}
+	select {
+	case <-workerDone:
+	case <-shutdownCtx.Done():
+		return fmt.Errorf("wait for generation workers: %w", shutdownCtx.Err())
+	}
+	select {
+	case <-listenerDone:
+	case <-shutdownCtx.Done():
+		return fmt.Errorf("wait for message event listener: %w", shutdownCtx.Err())
 	}
 
 	slog.Info("ai chat service stopped")
