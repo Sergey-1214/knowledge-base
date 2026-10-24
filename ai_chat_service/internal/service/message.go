@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"uuid"
 
 	"github.com/Sergey-1214/knowledge-base/ai-chat-service/internal/domain"
-	"github.com/jackc/pgx/v5"
 )
 
 type MessageRepository interface {
@@ -17,8 +17,11 @@ type MessageRepository interface {
 		text string,
 		userID uuid.UUID,
 		role string,
+		status string,
 	) (*domain.Message, error)
 	GetMessage(ctx context.Context, messageID uuid.UUID) (*domain.Message, error)
+	UpdateAssistant(ctx context.Context, messageID uuid.UUID, text, status string) error
+	GetReadyHistory(ctx context.Context, chatID uuid.UUID, beforeSequence int64, limit int) ([]domain.Message, error)
 }
 
 type TransactionManager interface {
@@ -46,29 +49,37 @@ func NewMessageService(
 	}
 }
 
-func (s *MessageService) CreateUserMessage(ctx context.Context, req domain.CreateMessageRequest) (*domain.Message, error) {
+func (s *MessageService) CreateUserMessage(ctx context.Context, req domain.CreateMessageRequest) (*domain.CreateMessageResponse, error) {
+	req.Text = strings.TrimSpace(req.Text)
+	if req.ChatID == uuid.Nil() || req.Text == "" {
+		return nil, domain.ErrInvalidMessage
+	}
+	if len([]rune(req.Text)) > 5000 {
+		return nil, domain.ErrMessageTooLong
+	}
 	if _, err := s.chatRepository.GetChat(ctx, req.ChatID, req.AuthorID); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, domain.ChatNotFoundErr) {
 			return nil, fmt.Errorf("user not participants of chat: %w", err)
 		}
 
 		return nil, fmt.Errorf("failed to get chat: %w", err)
 	}
 
-	var message *domain.Message
+	var response domain.CreateMessageResponse
 	err := s.txManager.WithTransaction(ctx, func(txCtx context.Context) error {
-		userMessage, err := s.messageRepository.CreateMessage(ctx, req.ChatID, req.Text, req.AuthorID, "user")
+		userMessage, err := s.messageRepository.CreateMessage(txCtx, req.ChatID, req.Text, req.AuthorID, "user", "ready")
 		if err != nil {
 			return fmt.Errorf("failed to create message: %w", err)
 		}
-		message = userMessage
+		response.UserMessage = userMessage
 
-		assistantMessage, err := s.messageRepository.CreateMessage(ctx, req.ChatID, req.Text, req.AuthorID, "assistant")
+		assistantMessage, err := s.messageRepository.CreateMessage(txCtx, req.ChatID, "", req.AuthorID, "assistant", "pending")
 		if err != nil {
 			return fmt.Errorf("failed to create message: %w", err)
 		}
+		response.AssistantMessage = assistantMessage
 
-		if err := s.generationJobsRepository.Create(ctx, userMessage.ChatID, userMessage.ID, assistantMessage.ID); err != nil {
+		if err := s.generationJobsRepository.Create(txCtx, userMessage.ChatID, userMessage.ID, assistantMessage.ID); err != nil {
 			return fmt.Errorf("failed to create generation job repository: %w", err)
 		}
 
@@ -79,7 +90,7 @@ func (s *MessageService) CreateUserMessage(ctx context.Context, req domain.Creat
 		return nil, err
 	}
 
-	return message, nil
+	return &response, nil
 }
 
 func (s *MessageService) GetMessage(ctx context.Context, messageID uuid.UUID, userID uuid.UUID) (*domain.Message, error) {
@@ -90,7 +101,7 @@ func (s *MessageService) GetMessage(ctx context.Context, messageID uuid.UUID, us
 
 	_, err = s.chatRepository.GetChat(ctx, message.ChatID, userID)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, domain.ChatNotFoundErr) {
 			return nil, fmt.Errorf("user not a participants of chat: %w", err)
 		}
 		return nil, fmt.Errorf("failed to get chat: %w", err)
