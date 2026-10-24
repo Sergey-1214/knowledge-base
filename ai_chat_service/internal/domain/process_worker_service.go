@@ -1,10 +1,10 @@
 package domain
 
-type GetSimularityVectorsResponse struct {
-	Fragments []SimularityResult `json:"fragments"`
+type GetSimilarityResponse struct {
+	Results []SimilarityResult `json:"results"`
 }
 
-type SimularityResult struct {
+type SimilarityResult struct {
 	Text        string  `json:"text"`
 	Score       float32 `json:"score"`
 	DocumentID  string  `json:"document_id"`
