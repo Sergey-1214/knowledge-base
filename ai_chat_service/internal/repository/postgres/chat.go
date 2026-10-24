@@ -29,6 +29,32 @@ func (r *ChatRepository) CreateChat(ctx context.Context, userID uuid.UUID, name 
 	return &chat, nil
 }
 
+func (r *ChatRepository) ListChats(ctx context.Context, userID uuid.UUID, limit, offset int64) ([]*domain.Chat, error) {
+	chats := []*domain.Chat{}
+	rows, err := r.db.Pool.Query(ctx, `
+		SELECT id, user_id, name, created_at
+		FROM chats
+		WHERE user_id = $1
+		ORDER BY created_at DESC, id DESC
+		LIMIT $2 OFFSET $3`, userID, limit, offset)
+	if err != nil {
+		return nil, fmt.Errorf("query user chats: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var chat domain.Chat
+		if err := rows.Scan(&chat.ID, &chat.UserID, &chat.Name, &chat.CreatedAt); err != nil {
+			return nil, fmt.Errorf("scan user chat: %w", err)
+		}
+		chats = append(chats, &chat)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read user chats: %w", err)
+	}
+	return chats, nil
+}
+
 func (r *ChatRepository) GetChat(ctx context.Context, chatID uuid.UUID, userID uuid.UUID) (*domain.Chat, error) {
 	var chat domain.Chat
 	query := `SELECT id, user_id, name, created_at FROM chats WHERE id=$1 AND user_id=$2`
@@ -65,9 +91,10 @@ func (r *ChatRepository) GetChatMessage(
 	offset int64,
 ) ([]*domain.Message, error) {
 	messages := []*domain.Message{}
-	query := `SELECT m.id, m.chat_id, m.author_id, m.message, m.created_at 
+	query := `SELECT m.id, m.chat_id, m.author_id, m.message, m.created_at, m.role, m.status
 				FROM messages m
 				WHERE chat_id=$1
+				ORDER BY m.sequence
 				LIMIT $2
 				OFFSET $3
 			`
@@ -76,14 +103,18 @@ func (r *ChatRepository) GetChatMessage(
 	if err != nil {
 		return nil, fmt.Errorf("failed to get chat messages: %w", err)
 	}
+	defer rows.Close()
 
 	for rows.Next() {
 		var message domain.Message
-		if err := rows.Scan(&message.ID, &message.ChatID, &message.AuthorID, &message.Text, &message.CreatedAt); err != nil {
+		if err := rows.Scan(&message.ID, &message.ChatID, &message.AuthorID, &message.Text, &message.CreatedAt, &message.Role, &message.Status); err != nil {
 			return nil, fmt.Errorf("failed to get chat message: %w", err)
 		}
 
 		messages = append(messages, &message)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read chat messages: %w", err)
 	}
 
 	return messages, nil
