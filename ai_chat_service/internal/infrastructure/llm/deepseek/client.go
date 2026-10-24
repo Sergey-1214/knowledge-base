@@ -7,43 +7,46 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
+	"time"
+
+	"github.com/Sergey-1214/knowledge-base/ai-chat-service/internal/domain"
 )
 
-const modelPath string = "https://api.deepseek.com/chat/completions"
-
 type DeepseekClient struct {
-	apiKey string
-	client *http.Client
-	model  string
-}
-
-type Message struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
+	apiKey  string
+	client  *http.Client
+	model   string
+	baseURL string
 }
 
 type ChatRequest struct {
-	Model    string    `json:"model"`
-	Messages []Message `json:"messages"`
-	Stream   bool      `json:"stream"`
+	Model    string              `json:"model"`
+	Messages []domain.LLMMessage `json:"messages"`
+	Stream   bool                `json:"stream"`
 }
 
 type ChatResponse struct {
 	Choices []struct {
-		Message Message `json:"message"`
+		Message struct {
+			Content string `json:"content"`
+		} `json:"message"`
+		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
 }
 
-func NewDeepseekClient(apiKey string) *DeepseekClient {
+func NewDeepseekClient(apiKey, model, baseURL string) *DeepseekClient {
 	return &DeepseekClient{
-		apiKey: apiKey,
-		client: &http.Client{},
+		apiKey:  apiKey,
+		client:  &http.Client{Timeout: 2 * time.Minute},
+		model:   model,
+		baseURL: strings.TrimRight(baseURL, "/"),
 	}
 }
 
 func (c *DeepseekClient) Chat(
 	ctx context.Context,
-	messages []Message,
+	messages []domain.LLMMessage,
 ) (string, error) {
 	chatReq := ChatRequest{
 		Model:    c.model,
@@ -53,10 +56,10 @@ func (c *DeepseekClient) Chat(
 
 	data, err := json.Marshal(chatReq)
 	if err != nil {
-		return "", fmt.Errorf("failed to marshal ans: %w", err)
+		return "", fmt.Errorf("marshal chat request: %w", err)
 	}
 
-	req, err := http.NewRequest(http.MethodGet, modelPath, bytes.NewReader(data))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/chat/completions", bytes.NewReader(data))
 	if err != nil {
 		return "", fmt.Errorf("failed to create request: %w", err)
 	}
@@ -70,14 +73,14 @@ func (c *DeepseekClient) Chat(
 	}
 	defer resp.Body.Close()
 
-	respBody, err := io.ReadAll(resp.Body)
+	respBody, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		return "", fmt.Errorf("read response: %w", err)
 	}
 
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf(
-			"deepseek error: status=%d body=%s",
+			"llm provider error: status=%d body=%s",
 			resp.StatusCode,
 			respBody,
 		)
@@ -90,7 +93,13 @@ func (c *DeepseekClient) Chat(
 	}
 
 	if len(result.Choices) == 0 {
-		return "", fmt.Errorf("deepseek returned no choices")
+		return "", fmt.Errorf("llm provider returned no choices")
+	}
+	if reason := result.Choices[0].FinishReason; reason != "" && reason != "stop" {
+		return "", fmt.Errorf("llm provider stopped with reason %q", reason)
+	}
+	if strings.TrimSpace(result.Choices[0].Message.Content) == "" {
+		return "", fmt.Errorf("llm provider returned an empty answer")
 	}
 
 	return result.Choices[0].Message.Content, nil
