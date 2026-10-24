@@ -38,9 +38,11 @@ func New(
 		})
 
 		r.Post("/chats", chatHandler.CreateChat)
+		r.Get("/chats", chatHandler.ListChats)
 		r.Get("/chats/{chatID}", chatHandler.GetChat)
 		r.Delete("/chats/{chatID}", chatHandler.DeleteChat)
 		r.Get("/chats/{chatID}/messages", chatHandler.GetChatMessages)
+		r.Get("/chats/{chatID}/events", messageHandler.SSEHandler)
 		r.Post("/messages", messageHandler.CreateMessage)
 		r.Get("/messages/{messageID}", messageHandler.GetMessage)
 	})
