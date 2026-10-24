@@ -12,6 +12,7 @@ import (
 
 type ChatRepository interface {
 	CreateChat(ctx context.Context, userID uuid.UUID, name *string) (*domain.Chat, error)
+	ListChats(ctx context.Context, userID uuid.UUID, limit, offset int64) ([]*domain.Chat, error)
 	GetChat(ctx context.Context, chatID uuid.UUID, userID uuid.UUID) (*domain.Chat, error)
 	DeleteChat(ctx context.Context, chatID uuid.UUID, userID uuid.UUID) error
 	GetChatMessage(
@@ -37,6 +38,14 @@ func (s *ChatService) CreateChat(ctx context.Context, req domain.CreateChatReque
 	}
 
 	return chat, nil
+}
+
+func (s *ChatService) ListChats(ctx context.Context, userID uuid.UUID, limit, offset int64) ([]*domain.Chat, error) {
+	chats, err := s.chatRepository.ListChats(ctx, userID, limit, offset)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list chats: %w", err)
+	}
+	return chats, nil
 }
 
 func (s *ChatService) GetChat(ctx context.Context, chatID uuid.UUID, userID uuid.UUID) (*domain.Chat, error) {
