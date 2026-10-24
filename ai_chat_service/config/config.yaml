@@ -1,0 +1,6 @@
+server:
+  port: 8083
+  host: "0.0.0.0"
+database:
+  dsn: "postgres://chat:password@localhost:5432/chat_db"
+  timeout: 5s

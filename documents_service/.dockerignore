@@ -1,9 +1,0 @@
-.git
-.gitignore
-.idea
-.vscode
-.build
-.gotmp
-bin
-coverage.out
-README.md
