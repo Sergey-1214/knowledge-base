@@ -250,6 +250,11 @@ services:
     environment:
       DATABASE_URL: postgres://${CHAT_POSTGRES_USER:-chat}:${CHAT_POSTGRES_PASSWORD:-password}@chat-postgres:5432/${CHAT_POSTGRES_DB:-chat_db}?sslmode=disable
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      PROCESSING_SERVICE_URL: http://process-worker-service:8082
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:?DEEPSEEK_API_KEY is required}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-~deepseek/deepseek-v4-flash-latest}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://routerai.ru/api/v1}
+      GENERATION_WORKERS: ${GENERATION_WORKERS:-2}
     expose:
       - "8083"
     ports:
