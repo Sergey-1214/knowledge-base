@@ -15,6 +15,7 @@ import (
 
 type ChatService interface {
 	CreateChat(ctx context.Context, req domain.CreateChatRequest, userID uuid.UUID) (*domain.Chat, error)
+	ListChats(ctx context.Context, userID uuid.UUID, limit, offset int64) ([]*domain.Chat, error)
 	GetChat(ctx context.Context, chatID uuid.UUID, userID uuid.UUID) (*domain.Chat, error)
 	DeleteChat(ctx context.Context, chatID uuid.UUID, userID uuid.UUID) error
 	GetChatMessages(
@@ -56,6 +57,41 @@ func (h *ChatHandler) CreateChat(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewEncoder(w).Encode(chat); err != nil {
 		return
 	}
+}
+
+func (h *ChatHandler) ListChats(w http.ResponseWriter, r *http.Request) {
+	limit := int64(50)
+	if value := r.URL.Query().Get("limit"); value != "" {
+		parsed, err := strconv.ParseInt(value, 10, 64)
+		if err != nil || parsed < 1 || parsed > 100 {
+			http.Error(w, "limit must be an integer between 1 and 100", http.StatusBadRequest)
+			return
+		}
+		limit = parsed
+	}
+
+	offset := int64(0)
+	if value := r.URL.Query().Get("offset"); value != "" {
+		parsed, err := strconv.ParseInt(value, 10, 64)
+		if err != nil || parsed < 0 {
+			http.Error(w, "offset must be a non-negative integer", http.StatusBadRequest)
+			return
+		}
+		offset = parsed
+	}
+
+	userID, ok := RequireUserID(w, r)
+	if !ok {
+		return
+	}
+	chats, err := h.chatService.ListChats(r.Context(), userID, limit, offset)
+	if err != nil {
+		handleChatError(w, err, "failed to list chats")
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(chats)
 }
 
 func (h *ChatHandler) GetChat(w http.ResponseWriter, r *http.Request) {
