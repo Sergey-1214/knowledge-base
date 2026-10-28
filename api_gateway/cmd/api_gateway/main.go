@@ -48,11 +48,16 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	chatClient, err := client.NewAIChatClient(cfg.AIChatService.Address, http.DefaultTransport, logger)
+	if err != nil {
+		log.Fatal(err)
+	}
 
 	authHandler := handler.NewAuthHandler(authClient)
 	documentHandler := handler.NewDocumentHandler(documentClient)
+	chatHandler := handler.NewAIChatHandler(chatClient)
 	mux := http.NewServeMux()
-	router := handler.NewRouter(authHandler, documentHandler, jwtSecret)
+	router := handler.NewRouter(authHandler, documentHandler, chatHandler, jwtSecret)
 	router.RegisterRoutes(mux)
 	handler := handler.RequestIDMiddleware(handler.LoggingMiddleware(logger, handler.CORSMiddleware(mux)))
 	server := &http.Server{
