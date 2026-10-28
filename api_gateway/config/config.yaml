@@ -6,3 +6,6 @@ auth_service:
 
 document_service:
   address: "http://localhost:8081"
+
+ai_chat_service:
+  address: "http://localhost:8083"

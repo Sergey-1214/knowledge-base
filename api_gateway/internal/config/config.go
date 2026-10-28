@@ -11,6 +11,7 @@ type Config struct {
 	Server          ServerConfig          `yaml:"server"`
 	AuthService     AuthServiceConfig     `yaml:"auth_service"`
 	DocumentService DocumentServiceConfig `yaml:"document_service"`
+	AIChatService   AIChatServiceConfig   `yaml:"ai_chat_service"`
 }
 
 type ServerConfig struct {
@@ -22,6 +23,10 @@ type AuthServiceConfig struct {
 }
 
 type DocumentServiceConfig struct {
+	Address string `yaml:"address"`
+}
+
+type AIChatServiceConfig struct {
 	Address string `yaml:"address"`
 }
 
@@ -50,6 +55,9 @@ func Load(path string) (Config, error) {
 	if cfg.DocumentService.Address == "" {
 		return Config{}, fmt.Errorf("document_service.address is required")
 	}
+	if cfg.AIChatService.Address == "" {
+		return Config{}, fmt.Errorf("ai_chat_service.address is required")
+	}
 
 	return cfg, nil
 }
@@ -63,5 +71,8 @@ func applyEnvironment(cfg *Config) {
 	}
 	if value := os.Getenv("DOCUMENT_SERVICE_ADDRESS"); value != "" {
 		cfg.DocumentService.Address = value
+	}
+	if value := os.Getenv("AI_CHAT_SERVICE_ADDRESS"); value != "" {
+		cfg.AIChatService.Address = value
 	}
 }
