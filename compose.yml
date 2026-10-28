@@ -342,11 +342,13 @@ services:
     environment:
       AUTH_SERVICE_ADDRESS: auth-service:50051
       DOCUMENT_SERVICE_ADDRESS: http://document-service:8080
+      AI_CHAT_SERVICE_ADDRESS: http://ai-chat-service:8083
       SERVER_ADDRESS: :8080
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
     depends_on:
       - auth-service
       - document-service
+      - ai-chat-service
     ports:
       - "8080:8080"
     restart: unless-stopped
