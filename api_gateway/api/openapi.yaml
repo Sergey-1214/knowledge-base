@@ -3,9 +3,9 @@ info:
   title: Knowledge Base API Gateway
   version: 1.0.0
   description: |
-    Public HTTP API for authentication and document management.
-    Document endpoints require an HS256 access token returned by `/login`
-    or `/refresh`.
+    Public HTTP API for authentication, documents, and AI chat.
+    Document and AI chat endpoints require an HS256 access token returned by
+    `/login` or `/refresh`.
 servers:
   - url: /
     description: Current API Gateway
@@ -300,143 +300,314 @@ paths:
           $ref: '#/components/responses/GatewayTimeoutJSON'
 
   /chats:
+    parameters:
+      - $ref: '#/components/parameters/RequestID'
     get:
       tags: [AI Chat]
       summary: List the current user's chats
-      description: Return chats ordered by most recently updated first.
       operationId: listChats
       security:
         - bearerAuth: []
+      description: Returns only chats owned by the bearer token's user, newest first.
       parameters:
-        - $ref: '#/components/parameters/RequestID'
+        - name: limit
+          in: query
+          description: Number of chats to return, from 1 to 100.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          description: Number of chats to skip.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
       responses:
         '200':
-          description: Chats belonging to the current user
-          headers:
-            X-Request-ID:
-              $ref: '#/components/headers/RequestID'
+          description: Chats owned by the current user; an empty result is an empty array.
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: '#/components/schemas/Chat'
+              example: []
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
-          $ref: '#/components/responses/UnauthorizedJSON'
+          $ref: '#/components/responses/Unauthorized'
         '500':
-          $ref: '#/components/responses/InternalErrorJSON'
+          $ref: '#/components/responses/InternalError'
         '503':
-          $ref: '#/components/responses/ServiceUnavailableJSON'
+          $ref: '#/components/responses/AIChatUnavailable'
+        '504':
+          $ref: '#/components/responses/AIChatTimeout'
     post:
       tags: [AI Chat]
       summary: Create a chat
+      description: Use the `id` from the response for subsequent chat requests.
       operationId: createChat
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/RequestID'
-      responses:
-        '201':
-          description: New chat
-          headers:
-            X-Request-ID:
-              $ref: '#/components/headers/RequestID'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Chat'
-        '401':
-          $ref: '#/components/responses/UnauthorizedJSON'
-        '500':
-          $ref: '#/components/responses/InternalErrorJSON'
-        '503':
-          $ref: '#/components/responses/ServiceUnavailableJSON'
-
-  /chats/{chat_id}/messages:
-    get:
-      tags: [AI Chat]
-      summary: Read messages in a chat
-      operationId: listChatMessages
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/RequestID'
-        - name: chat_id
-          in: path
-          required: true
-          description: Chat identifier.
-          schema:
-            type: string
-            format: uuid
-      responses:
-        '200':
-          description: Messages ordered from oldest to newest
-          headers:
-            X-Request-ID:
-              $ref: '#/components/headers/RequestID'
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/ChatMessage'
-        '401':
-          $ref: '#/components/responses/UnauthorizedJSON'
-        '404':
-          $ref: '#/components/responses/NotFoundJSON'
-        '500':
-          $ref: '#/components/responses/InternalErrorJSON'
-        '503':
-          $ref: '#/components/responses/ServiceUnavailableJSON'
-    post:
-      tags: [AI Chat]
-      summary: Send a message and receive an AI answer
-      description: |
-        Store the user's message, retrieve relevant content from the current
-        user's ready documents, generate an assistant answer, and return both
-        messages. The operation completes only after the answer is available.
-      operationId: sendChatMessage
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/RequestID'
-        - name: chat_id
-          in: path
-          required: true
-          description: Chat identifier.
-          schema:
-            type: string
-            format: uuid
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ChatTurnRequest'
+              $ref: '#/components/schemas/CreateChatRequest'
+            examples:
+              namedChat:
+                summary: Create a named chat
+                value:
+                  name: Product documentation
       responses:
-        '200':
-          description: User message and generated assistant answer
-          headers:
-            X-Request-ID:
-              $ref: '#/components/headers/RequestID'
+        '201':
+          description: Chat created
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ChatTurnResponse'
+                $ref: '#/components/schemas/Chat'
         '400':
-          $ref: '#/components/responses/BadRequestJSON'
+          $ref: '#/components/responses/BadRequest'
         '401':
-          $ref: '#/components/responses/UnauthorizedJSON'
-        '404':
-          $ref: '#/components/responses/NotFoundJSON'
-        '413':
-          $ref: '#/components/responses/PayloadTooLarge'
+          $ref: '#/components/responses/Unauthorized'
         '500':
-          $ref: '#/components/responses/InternalErrorJSON'
+          $ref: '#/components/responses/InternalError'
         '503':
-          $ref: '#/components/responses/ServiceUnavailableJSON'
+          $ref: '#/components/responses/AIChatUnavailable'
         '504':
-          $ref: '#/components/responses/GatewayTimeoutJSON'
+          $ref: '#/components/responses/AIChatTimeout'
+
+  /chats/{chatID}:
+    parameters:
+      - $ref: '#/components/parameters/RequestID'
+      - $ref: '#/components/parameters/ChatID'
+    get:
+      tags: [AI Chat]
+      summary: Get a chat
+      operationId: getChat
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Chat details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Chat'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/ChatNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/AIChatUnavailable'
+        '504':
+          $ref: '#/components/responses/AIChatTimeout'
+    delete:
+      tags: [AI Chat]
+      summary: Delete a chat
+      description: Deletes the chat and its messages.
+      operationId: deleteChat
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Chat deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/ChatNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/AIChatUnavailable'
+        '504':
+          $ref: '#/components/responses/AIChatTimeout'
+
+  /chats/{chatID}/messages:
+    parameters:
+      - $ref: '#/components/parameters/RequestID'
+    get:
+      tags: [AI Chat]
+      summary: List messages in a chat
+      operationId: listChatMessages
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ChatID'
+        - name: limit
+          in: query
+          description: Maximum number of messages to return.
+          schema:
+            type: integer
+            format: int64
+            default: 50
+          example: 20
+        - name: offset
+          in: query
+          description: Number of messages to skip.
+          schema:
+            type: integer
+            format: int64
+            default: 0
+          example: 0
+      responses:
+        '200':
+          description: Messages in the chat; an empty chat returns an empty array.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Message'
+              example: []
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/ChatNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/AIChatUnavailable'
+        '504':
+          $ref: '#/components/responses/AIChatTimeout'
+
+  /chats/{chatID}/events:
+    parameters:
+      - $ref: '#/components/parameters/RequestID'
+    get:
+      tags: [AI Chat]
+      summary: Subscribe to assistant message completion events
+      operationId: subscribeChatEvents
+      security:
+        - bearerAuth: []
+      description: |
+        Opens a Server-Sent Events stream for a chat owned by the bearer token's
+        user. Send the Bearer token using a fetch-based SSE client; the browser's
+        native EventSource cannot set an Authorization header. Events are
+        notifications, not a durable log. After connecting or reconnecting,
+        fetch the pending assistant message by ID to reconcile its current
+        status. A `: ping` comment is sent approximately every 20 seconds.
+
+        This request stays open. Use the "Live SSE stream" controls in this
+        operation to see events and the completed answer as they arrive.
+        Connect before sending a message.
+        You can also inspect the stream in a terminal with a real chat ID and token:
+        `curl -N -H "Authorization: Bearer <token>" http://localhost:8080/chats/<chatID>/events`
+        The stream starts with `: connected`. Stop it with Ctrl+C.
+      parameters:
+        - $ref: '#/components/parameters/ChatID'
+      responses:
+        '200':
+          description: |
+            SSE stream with `message.ready` and `message.failed` events. Each
+            event carries the chat ID, assistant message ID and terminal status.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/ChatNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/AIChatUnavailable'
+        '504':
+          $ref: '#/components/responses/AIChatTimeout'
+
+  /messages:
+    parameters:
+      - $ref: '#/components/parameters/RequestID'
+    post:
+      tags: [AI Chat]
+      summary: Send a user message
+      description: |
+        Atomically stores the user message, a pending assistant message, and a
+        generation job. Returns the IDs of both messages. Subscribe to the
+        chat's events and then fetch the assistant message by ID to reconcile
+        its status, including when an event was missed. Use a real `chat_id`
+        returned by `POST /chats` or `GET /chats`.
+      operationId: createMessage
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMessageRequest'
+      responses:
+        '202':
+          description: User message accepted and assistant generation queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateMessageResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/ChatNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/AIChatUnavailable'
+        '504':
+          $ref: '#/components/responses/AIChatTimeout'
+
+  /messages/{messageID}:
+    parameters:
+      - $ref: '#/components/parameters/RequestID'
+    get:
+      tags: [AI Chat]
+      summary: Get a message
+      operationId: getMessage
+      security:
+        - bearerAuth: []
+      description: |
+        The assistant message has status `pending`, `ready`, or `failed`.
+        Its text is empty until it is ready. Fetch after connecting or
+        reconnecting to the chat event stream to recover missed notifications.
+        Use `user_message.id` or `assistant_message.id` from the actual
+        `POST /messages` response, or an `id` returned by the chat history endpoint.
+        The token must belong to the chat's owner.
+      parameters:
+        - $ref: '#/components/parameters/MessageID'
+      responses:
+        '200':
+          description: Message details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/MessageNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/AIChatUnavailable'
+        '504':
+          $ref: '#/components/responses/AIChatTimeout'
 
 components:
   securitySchemes:
@@ -454,6 +625,22 @@ components:
       schema:
         type: string
         maxLength: 255
+    ChatID:
+      name: chatID
+      in: path
+      required: true
+      description: Use an `id` returned by `POST /chats` or `GET /chats`.
+      schema:
+        type: string
+        format: uuid
+    MessageID:
+      name: messageID
+      in: path
+      required: true
+      description: Use a message `id` from the actual `POST /messages` response or chat history.
+      schema:
+        type: string
+        format: uuid
 
   headers:
     RequestID:
@@ -596,57 +783,79 @@ components:
       properties:
         error:
           type: string
+    CreateChatRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          nullable: true
+          maxLength: 256
+          description: Human-readable chat name.
+          example: Product documentation
+    CreateMessageRequest:
+      type: object
+      required: [chat_id, text]
+      properties:
+        chat_id:
+          type: string
+          format: uuid
+          description: Chat that receives the message.
+        text:
+          type: string
+          description: Message text.
+          minLength: 1
+          maxLength: 2000
+          example: Summarize the uploaded documents.
+    CreateMessageResponse:
+      type: object
+      additionalProperties: false
+      required: [user_message, assistant_message]
+      properties:
+        user_message:
+          $ref: '#/components/schemas/Message'
+        assistant_message:
+          $ref: '#/components/schemas/Message'
     Chat:
       type: object
-      required: [id, title, created_at, updated_at]
+      required: [id, user_id, name, created_at]
       properties:
         id:
           type: string
           format: uuid
-        title:
+        user_id:
           type: string
-          description: Initially "Новый чат"; may be replaced by the first user message.
+          format: uuid
+        name:
+          type: string
+          maxLength: 256
         created_at:
           type: string
           format: date-time
-        updated_at:
-          type: string
-          format: date-time
-    ChatMessage:
+    Message:
       type: object
-      required: [id, chat_id, role, content, created_at]
+      required: [id, role, chat_id, author_id, text, status, created_at]
       properties:
         id:
-          type: string
-          format: uuid
-        chat_id:
           type: string
           format: uuid
         role:
           type: string
           enum: [user, assistant]
-        content:
+        chat_id:
           type: string
+          format: uuid
+        author_id:
+          type: string
+          format: uuid
+        text:
+          type: string
+        status:
+          type: string
+          enum: [pending, ready, failed]
+          description: User messages are ready immediately; assistant messages move from pending to ready or failed.
         created_at:
           type: string
           format: date-time
-    ChatTurnRequest:
-      type: object
-      additionalProperties: false
-      required: [content]
-      properties:
-        content:
-          type: string
-          minLength: 1
-          maxLength: 10000
-    ChatTurnResponse:
-      type: object
-      required: [user_message, assistant_message]
-      properties:
-        user_message:
-          $ref: '#/components/schemas/ChatMessage'
-        assistant_message:
-          $ref: '#/components/schemas/ChatMessage'
 
   responses:
     BadRequestText:
@@ -759,6 +968,65 @@ components:
             $ref: '#/components/schemas/Error'
     GatewayTimeoutJSON:
       description: Document service timed out
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    BadRequest:
+      description: Request body, identifier, or query parameter is invalid.
+      content:
+        text/plain:
+          schema:
+            type: string
+          example: invalid chat id
+    Unauthorized:
+      description: A valid, non-expired Bearer access token is required.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+      content:
+        text/plain:
+          schema:
+            type: string
+          example: valid bearer token is required
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ChatNotFound:
+      description: Chat does not exist or does not belong to the current user.
+      content:
+        text/plain:
+          schema:
+            type: string
+          example: chat not found
+    MessageNotFound:
+      description: Message does not exist or is not accessible to the current user.
+      content:
+        text/plain:
+          schema:
+            type: string
+          example: message not found
+    InternalError:
+      description: Internal server error.
+      content:
+        text/plain:
+          schema:
+            type: string
+          example: internal server error
+    AIChatUnavailable:
+      description: AI chat service is unavailable.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    AIChatTimeout:
+      description: AI chat service timed out.
       headers:
         X-Request-ID:
           $ref: '#/components/headers/RequestID'
