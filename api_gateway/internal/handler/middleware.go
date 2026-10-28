@@ -23,7 +23,7 @@ func CORSMiddleware(next nethttp.Handler) nethttp.Handler {
 	return nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
 		headers := w.Header()
 		headers.Set("Access-Control-Allow-Origin", "*")
-		headers.Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		headers.Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
 		headers.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Request-ID")
 		headers.Set("Access-Control-Expose-Headers", "Content-Disposition, X-Request-ID")
 		headers.Set("Access-Control-Max-Age", "86400")

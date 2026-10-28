@@ -9,6 +9,7 @@ import (
 type Router struct {
 	authHandler     AuthHandlerI
 	documentHandler DocumentHandlerI
+	chatHandler     AIChatHandlerI
 	jwtSecret       string
 }
 
@@ -25,14 +26,20 @@ type DocumentHandlerI interface {
 	Download(w http.ResponseWriter, r *http.Request)
 }
 
+type AIChatHandlerI interface {
+	Proxy(w http.ResponseWriter, r *http.Request)
+}
+
 func NewRouter(
 	authHandler AuthHandlerI,
 	documentHandler DocumentHandlerI,
+	chatHandler AIChatHandlerI,
 	jwtSecret string,
 ) *Router {
 	return &Router{
 		authHandler:     authHandler,
 		documentHandler: documentHandler,
+		chatHandler:     chatHandler,
 		jwtSecret:       jwtSecret,
 	}
 }
@@ -43,6 +50,7 @@ func (r *Router) RegisterRoutes(router *http.ServeMux) {
 	})
 	router.HandleFunc("GET /swagger/", apiDocs.SwaggerUI)
 	router.HandleFunc("GET /swagger/openapi.yaml", apiDocs.OpenAPISpec)
+	router.HandleFunc("GET /swagger/sse.js", apiDocs.SwaggerSSEScript)
 
 	router.HandleFunc("POST /register", r.authHandler.Register)
 	router.HandleFunc("POST /login", r.authHandler.Login)
@@ -52,4 +60,14 @@ func (r *Router) RegisterRoutes(router *http.ServeMux) {
 	router.Handle("POST /documents", AuthMiddleware(r.jwtSecret, http.HandlerFunc(r.documentHandler.Upload)))
 	router.Handle("GET /documents", AuthMiddleware(r.jwtSecret, http.HandlerFunc(r.documentHandler.List)))
 	router.Handle("GET /documents/{id}", AuthMiddleware(r.jwtSecret, http.HandlerFunc(r.documentHandler.Download)))
+
+	chat := AuthMiddleware(r.jwtSecret, http.HandlerFunc(r.chatHandler.Proxy))
+	router.Handle("GET /chats", chat)
+	router.Handle("POST /chats", chat)
+	router.Handle("GET /chats/{chatID}", chat)
+	router.Handle("DELETE /chats/{chatID}", chat)
+	router.Handle("GET /chats/{chatID}/messages", chat)
+	router.Handle("GET /chats/{chatID}/events", chat)
+	router.Handle("POST /messages", chat)
+	router.Handle("GET /messages/{messageID}", chat)
 }
