@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="250 180 500 640">
+  <defs>
+    <style>
+      .cls-1{fill:var(--gold);stroke:var(--text);stroke-width:22;stroke-miterlimit:10;stroke-linejoin:round}
+      .cls-2{fill:none;stroke:var(--text);stroke-width:22;stroke-miterlimit:10;stroke-linecap:round;stroke-linejoin:round}
+      .cls-3{fill:none;stroke:var(--text);stroke-width:10;stroke-miterlimit:10;stroke-linecap:round;stroke-linejoin:round}
+    </style>
+  </defs>
+  <title>Artboard 1</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path d="M286.421 277.228 C286.421 246.372 311.435 221.358 342.291 221.358 L657.709 221.358 C688.565 221.358 713.579 246.372 713.579 277.228 L713.579 722.772 C713.579 753.628 688.565 778.642 657.709 778.642 L342.291 778.642 C311.435 778.642 286.421 753.628 286.421 722.772 Z" class="cls-1"/>
+    <path d="M584.799 304.038 L584.799 221.358 L713.579 344.349 L625.11 344.349 C602.847 344.349 584.799 326.302 584.799 304.038 Z" class="cls-1"/>
+    <line x1="713.579" y1="344.349" x2="584.799" y2="221.358" class="cls-1"/>
+    <ellipse cx="499.933" cy="440.53" rx="82.037" ry="83.451" class="cls-1"/>
+    <line x1="419.868" y1="458.796" x2="580.021" y2="458.796" class="cls-2"/>
+    <line x1="431.699" y1="458.796" x2="431.747" y2="486.947" class="cls-3"/>
+    <line x1="447.47" y1="458.796" x2="447.449" y2="504.672" class="cls-3"/>
+    <line x1="464.9" y1="458.796" x2="464.818" y2="515.972" class="cls-3"/>
+    <line x1="483.333" y1="458.796" x2="483.341" y2="522.274" class="cls-3"/>
+    <line x1="499.104" y1="458.796" x2="499.208" y2="523.978" class="cls-3"/>
+    <line x1="516.533" y1="458.796" x2="516.625" y2="522.253" class="cls-3"/>
+    <line x1="533.011" y1="458.796" x2="532.854" y2="516.991" class="cls-3"/>
+    <line x1="548.782" y1="459.066" x2="548.782" y2="507.982" class="cls-3"/>
+    <line x1="566.211" y1="458.796" x2="566.126" y2="489.838" class="cls-3"/>
+    <polygon points="480.691,440.53 442.045,416.6 448.944,405.458 487.59,429.389" class="cls-1"/>
+    <polygon points="555.976,417.329 516.587,440.016 510.047,428.66 549.435,405.973" class="cls-1"/>
+    <g id="Layer_2" data-name="Layer 2" data-vc-layer="sublayer">
+    </g>
+  </g>
+</svg>

@@ -58,16 +58,18 @@ input:disabled {
   place-items: center;
   width: 39px;
   height: 39px;
-  background: linear-gradient(135deg, var(--gold2), var(--gold));
-  color: var(--button-text);
-  border-radius: 11px;
-  font-size: 23px;
-  font-weight: 800;
+  flex: 0 0 auto;
+  color: var(--text);
+}
+.brand-mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
 }
 .auth-brand .brand-mark {
   width: 66px;
   height: 66px;
-  font-size: 38px;
 }
 .auth-brand h1 {
   margin: 18px 0 7px;
@@ -196,8 +198,6 @@ aside {
 .logo .brand-mark {
   width: 27px;
   height: 27px;
-  border-radius: 8px;
-  font-size: 15px;
 }
 nav {
   display: grid;

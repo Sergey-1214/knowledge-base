@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import logoSvg from '../imgs/unit.svg?raw';
 import './style.css';
 
 const API = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
@@ -82,7 +83,7 @@ function formatSize(bytes) {
 function extension(filename) { return filename.split('.').pop().toLowerCase(); }
 function formatDate(date) { return new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(date)); }
 function statusText(status) { return ({ ready: 'Готово', uploading: 'Обрабатывается', failed: 'Ошибка' })[status] || status; }
-function BrandMark() { return <span className="brand-mark">▰</span>; }
+function BrandMark() { return <span className="brand-mark" aria-hidden="true" dangerouslySetInnerHTML={{ __html: logoSvg }} />; }
 
 function Auth({ onAuthenticated }) {
   const [mode, setMode] = useState(location.hash === '#register' ? 'register' : 'login');
