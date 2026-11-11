@@ -1,0 +1,29 @@
+syntax = "proto3";
+package subscription.v1;
+option go_package = "github.com/Sergey-1214/knowledge-base/subscription-service/gen/subscription/v1;subscriptionv1";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/empty.proto";
+message UserRequest { string user_id = 1; }
+message PlanRequest { string user_id = 1; int64 plan_id = 2; }
+message CreateRequest { string user_id = 1; int64 plan_id = 2; google.protobuf.Timestamp expires_at = 3; }
+message ReserveRequest { string user_id = 1; string metric = 2; int64 amount = 3; string request_id = 4; }
+message CommitRequest { string user_id = 1; string reservation_id = 2; int64 actual = 3; }
+message ReservationRequest { string user_id = 1; string reservation_id = 2; }
+message CheckRequest { string user_id = 1; string metric = 2; int64 amount = 3; }
+message Metric { string name = 1; string kind = 2; int64 limit = 3; int64 used = 4; int64 reserved = 5; int64 remaining = 6; google.protobuf.Timestamp period_end = 7; }
+message Subscription { string id = 1; string user_id = 2; int64 plan_id = 3; string plan_name = 4; string status = 5; google.protobuf.Timestamp created_at = 6; google.protobuf.Timestamp expires_at = 7; repeated Metric metrics = 8; }
+message Plan { int64 id = 1; string name = 2; repeated Metric metrics = 3; }
+message Reservation { string reservation_id = 1; string request_id = 2; string metric = 3; int64 amount = 4; int64 actual = 5; string status = 6; google.protobuf.Timestamp expires_at = 7; }
+service SubscriptionService {
+ rpc GetSubscription(UserRequest) returns (Subscription);
+ rpc GetUsage(UserRequest) returns (Subscription);
+ rpc GetPlanLimits(PlanRequest) returns (Plan);
+ rpc CreateSubscription(CreateRequest) returns (google.protobuf.Empty);
+ rpc ChangePlan(PlanRequest) returns (google.protobuf.Empty);
+ rpc CancelSubscription(UserRequest) returns (google.protobuf.Empty);
+ rpc ReserveUsage(ReserveRequest) returns (Reservation);
+ rpc CommitUsage(CommitRequest) returns (google.protobuf.Empty);
+ rpc ReleaseUsage(ReservationRequest) returns (google.protobuf.Empty);
+ rpc RenewReservation(ReservationRequest) returns (google.protobuf.Empty);
+ rpc CheckOperation(CheckRequest) returns (google.protobuf.Empty);
+}
