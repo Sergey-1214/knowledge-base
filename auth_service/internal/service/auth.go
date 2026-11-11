@@ -3,8 +3,8 @@ package service
 import (
 	"context"
 	"fmt"
+	"github.com/google/uuid"
 	"time"
-	"uuid"
 
 	"github.com/Sergey-1214/knowledge-base/auth-service/internal/domain"
 	"github.com/Sergey-1214/knowledge-base/auth-service/internal/repository"
@@ -55,7 +55,7 @@ func (s *AuthService) Login(ctx context.Context, req *domain.LoginRequest) (*dom
 		return nil, domain.ErrIncorrectPassword
 	}
 
-	accessToken, expitesAt, err := s.SecurityService.CreateAccessToken(user.ID, "")
+	accessToken, expitesAt, err := s.SecurityService.CreateAccessToken(user.ID, user.Role)
 	if err != nil {
 		return nil, fmt.Errorf("Failed to create access token: %w", err)
 	}
@@ -75,12 +75,16 @@ func (s *AuthService) Login(ctx context.Context, req *domain.LoginRequest) (*dom
 func (s *AuthService) RefreshToken(ctx context.Context, req *domain.RefreshTokenRequest) (*domain.RefreshTokenReponse, error) {
 	var refreshTokenResponse *domain.RefreshTokenReponse
 	err := s.txManager.WithTransaction(ctx, func(txCtx context.Context) error {
-		userID, err := s.AuthRepository.RevokedToken(ctx, req.RefreshToken)
+		userID, err := s.AuthRepository.RevokedToken(txCtx, req.RefreshToken)
 		if err != nil {
 			return fmt.Errorf("Failed to revoked token: %w", err)
 		}
 
-		accessToken, _, err := s.SecurityService.CreateAccessToken(userID, "")
+		user, err := s.AuthRepository.GetUserByID(txCtx, userID)
+		if err != nil {
+			return fmt.Errorf("get user for refresh: %w", err)
+		}
+		accessToken, _, err := s.SecurityService.CreateAccessToken(userID, user.Role)
 		if err != nil {
 			return fmt.Errorf("Failed to create access token: %w", err)
 		}
@@ -90,7 +94,7 @@ func (s *AuthService) RefreshToken(ctx context.Context, req *domain.RefreshToken
 			return fmt.Errorf("Failed to create refresh token: %w", err)
 		}
 
-		if err := s.AuthRepository.SaveRefreshToken(ctx, userID, refreshToken, refreshTokenExpiresTime); err != nil {
+		if err := s.AuthRepository.SaveRefreshToken(txCtx, userID, refreshToken, refreshTokenExpiresTime); err != nil {
 			return fmt.Errorf("Failed to save reresh token: %w", err)
 		}
 
