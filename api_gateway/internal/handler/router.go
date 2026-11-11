@@ -7,10 +7,11 @@ import (
 )
 
 type Router struct {
-	authHandler     AuthHandlerI
-	documentHandler DocumentHandlerI
-	chatHandler     AIChatHandlerI
-	jwtSecret       string
+	authHandler         AuthHandlerI
+	documentHandler     DocumentHandlerI
+	chatHandler         AIChatHandlerI
+	subscriptionHandler *SubscriptionHandler
+	jwtSecret           string
 }
 
 type AuthHandlerI interface {
@@ -34,17 +35,20 @@ func NewRouter(
 	authHandler AuthHandlerI,
 	documentHandler DocumentHandlerI,
 	chatHandler AIChatHandlerI,
+	subscriptionHandler *SubscriptionHandler,
 	jwtSecret string,
 ) *Router {
 	return &Router{
-		authHandler:     authHandler,
-		documentHandler: documentHandler,
-		chatHandler:     chatHandler,
-		jwtSecret:       jwtSecret,
+		authHandler:         authHandler,
+		documentHandler:     documentHandler,
+		chatHandler:         chatHandler,
+		subscriptionHandler: subscriptionHandler,
+		jwtSecret:           jwtSecret,
 	}
 }
 
 func (r *Router) RegisterRoutes(router *http.ServeMux) {
+	r.subscriptionHandler.RegisterRoutes(router, r.jwtSecret)
 	router.HandleFunc("GET /swagger", func(w http.ResponseWriter, request *http.Request) {
 		http.Redirect(w, request, "/swagger/", http.StatusMovedPermanently)
 	})

@@ -3,13 +3,16 @@ info:
   title: Knowledge Base API Gateway
   version: 1.0.0
   description: |
-    Public HTTP API for authentication, documents, and AI chat.
+    Public HTTP API for authentication, documents, AI chat, and subscriptions.
+    Subscription endpoints require a valid access JWT. The user ID is taken exclusively from its sub claim.
     Document and AI chat endpoints require an HS256 access token returned by
     `/login` or `/refresh`.
 servers:
   - url: /
     description: Current API Gateway
 tags:
+  - name: Subscriptions
+    description: "Create a subscription, reserve resources, commit or release. Authorize using a user access JWT."
   - name: Authentication
   - name: Documents
   - name: AI Chat
@@ -609,6 +612,761 @@ paths:
         '504':
           $ref: '#/components/responses/AIChatTimeout'
 
+  /subscriptions/me:
+    get:
+      tags: [Subscriptions]
+      summary: Get subscription and remaining limits
+      operationId: getSubscription
+      security:
+        - bearerAuth: []
+      responses:
+        '401':
+          description: Missing, invalid or expired access JWT.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionView'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Subscription, metric or reservation not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Inactive subscription or conflicting reservation state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Insufficient limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: Upstream error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Subscription service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Subscription service timed out
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /subscriptions/me/usage:
+    get:
+      tags: [Subscriptions]
+      summary: Get current resource usage
+      operationId: getSubscriptionUsage
+      security:
+        - bearerAuth: []
+      responses:
+        '401':
+          description: Missing, invalid or expired access JWT.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionView'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Subscription, metric or reservation not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Inactive subscription or conflicting reservation state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Insufficient limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: Upstream error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Subscription service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Subscription service timed out
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /plans/{planID}:
+    get:
+      tags: [Subscriptions]
+      summary: Get plan limits (1 Free, 2 Pro, 3 Premium)
+      operationId: getSubscriptionPlanLimits
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: planID
+          in: path
+          required: true
+          schema: {type: integer, format: int64, minimum: 1, default: 1}
+      responses:
+        '401':
+          description: Missing, invalid or expired access JWT.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionPlan'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Subscription, metric or reservation not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Inactive subscription or conflicting reservation state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Insufficient limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: Upstream error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Subscription service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Subscription service timed out
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /subscriptions/me/reservations:
+    post:
+      tags: [Subscriptions]
+      summary: Reserve resources (keep request_id for retries)
+      operationId: reserveSubscriptionUsage
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubscriptionReserve'
+      responses:
+        '401':
+          description: Missing, invalid or expired access JWT.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionReservation'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Subscription, metric or reservation not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Inactive subscription or conflicting reservation state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Insufficient limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: Upstream error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Subscription service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Subscription service timed out
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /subscriptions/me/reservations/{reservationID}/commit:
+    post:
+      tags: [Subscriptions]
+      summary: Commit actual usage and free unused reservation
+      operationId: commitSubscriptionUsage
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: reservationID
+          in: path
+          required: true
+          description: Copy reservation_id from the Reserve response.
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubscriptionCommit'
+      responses:
+        '401':
+          description: Missing, invalid or expired access JWT.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '204':
+          description: Success
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Subscription, metric or reservation not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Inactive subscription or conflicting reservation state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Insufficient limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: Upstream error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Subscription service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Subscription service timed out
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /subscriptions/me/reservations/{reservationID}:
+    delete:
+      tags: [Subscriptions]
+      summary: Release reservation after failure
+      operationId: releaseSubscriptionUsage
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: reservationID
+          in: path
+          required: true
+          description: Copy reservation_id from the Reserve response.
+          schema: {type: string, format: uuid}
+      responses:
+        '401':
+          description: Missing, invalid or expired access JWT.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '204':
+          description: Success
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Subscription, metric or reservation not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Inactive subscription or conflicting reservation state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Insufficient limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: Upstream error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Subscription service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Subscription service timed out
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /subscriptions/me/check:
+    post:
+      tags: [Subscriptions]
+      summary: Check a per-operation limit without reserving quota
+      operationId: checkSubscriptionOperation
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubscriptionCheck'
+      responses:
+        '401':
+          description: Missing, invalid or expired access JWT.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '204':
+          description: Success
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Subscription, metric or reservation not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Inactive subscription or conflicting reservation state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Insufficient limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: Upstream error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Subscription service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Subscription service timed out
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /admin/subscriptions/{userID}:
+    get:
+      tags: [Subscriptions]
+      x-required-role: admin
+      summary: Admin only - Get subscription and remaining limits
+      operationId: adminGetSubscription
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userID
+          in: path
+          required: true
+          description: Target user; the caller must have an admin JWT.
+          schema: {type: string, format: uuid}
+      responses:
+        '403':
+          description: Admin role required.
+        '401':
+          description: Missing, invalid or expired access JWT.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionView'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Subscription, metric or reservation not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Inactive subscription or conflicting reservation state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Insufficient limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: Upstream error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Subscription service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Subscription service timed out
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      tags: [Subscriptions]
+      x-required-role: admin
+      summary: Admin only - Create or reactivate subscription
+      operationId: adminCreateSubscription
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userID
+          in: path
+          required: true
+          description: Target user; the caller must have an admin JWT.
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubscriptionCreate'
+      responses:
+        '403':
+          description: Admin role required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access JWT.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: false}
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Subscription, metric or reservation not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Inactive subscription or conflicting reservation state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Insufficient limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: Upstream error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Subscription service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Subscription service timed out
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      tags: [Subscriptions]
+      x-required-role: admin
+      summary: Admin only - Cancel subscription
+      operationId: adminCancelSubscription
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userID
+          in: path
+          required: true
+          description: Target user; the caller must have an admin JWT.
+          schema: {type: string, format: uuid}
+      responses:
+        '403':
+          description: Admin role required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access JWT.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '204':
+          description: Success
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Subscription, metric or reservation not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Inactive subscription or conflicting reservation state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Insufficient limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: Upstream error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Subscription service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Subscription service timed out
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/subscriptions/{userID}/plan:
+    put:
+      tags: [Subscriptions]
+      x-required-role: admin
+      summary: Admin only - Change tariff without resetting usage
+      operationId: adminChangeSubscriptionPlan
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userID
+          in: path
+          required: true
+          description: Target user; the caller must have an admin JWT.
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubscriptionPlanChange'
+      responses:
+        '403':
+          description: Admin role required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access JWT.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '204':
+          description: Success
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Subscription, metric or reservation not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Inactive subscription or conflicting reservation state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Insufficient limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: Upstream error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Subscription service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Subscription service timed out
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 components:
   securitySchemes:
     bearerAuth:
@@ -649,6 +1407,87 @@ components:
         type: string
 
   schemas:
+    SubscriptionCreate:
+      type: object
+      additionalProperties: false
+      required: [plan_id, expires_at]
+      properties:
+        plan_id: {type: integer, format: int64, minimum: 1, example: 1}
+        expires_at: {type: string, format: date-time, example: '2027-12-31T23:59:59Z'}
+    SubscriptionPlanChange:
+      type: object
+      additionalProperties: false
+      required: [plan_id]
+      properties:
+        plan_id: {type: integer, format: int64, minimum: 1, example: 2}
+    SubscriptionReserve:
+      type: object
+      additionalProperties: false
+      required: [metric, amount, request_id]
+      properties:
+        metric: {type: string, minLength: 1, example: ai_tokens}
+        amount: {type: integer, format: int64, minimum: 1, example: 1000}
+        request_id: {type: string, minLength: 1, maxLength: 128, example: demo-ai-1}
+    SubscriptionCommit:
+      type: object
+      additionalProperties: false
+      required: [actual]
+      properties:
+        actual: {type: integer, format: int64, minimum: 0, example: 650}
+    SubscriptionCheck:
+      type: object
+      additionalProperties: false
+      required: [metric, amount]
+      properties:
+        metric: {type: string, minLength: 1, example: max_file_size_bytes}
+        amount: {type: integer, format: int64, minimum: 0, example: 1048576}
+    SubscriptionMetric:
+      type: object
+      required: [name, kind, limit, used, reserved, remaining]
+      properties:
+        name: {type: string, example: ai_tokens}
+        kind: {type: string, enum: [weekly, persistent, operation]}
+        limit: {type: integer, format: int64, example: 10000}
+        used: {type: integer, format: int64, example: 650}
+        reserved: {type: integer, format: int64, example: 0}
+        remaining: {type: integer, format: int64, example: 9350}
+        period_end: {type: string, format: date-time}
+    SubscriptionView:
+      type: object
+      required: [id, user_id, plan_id, plan_name, status, created_at, expires_at, metrics]
+      properties:
+        id: {type: string, format: uuid}
+        user_id: {type: string, format: uuid}
+        plan_id: {type: integer, format: int64, example: 1}
+        plan_name: {type: string, example: Free}
+        status: {type: string, enum: [active, cancelled, expired]}
+        created_at: {type: string, format: date-time}
+        expires_at: {type: string, format: date-time}
+        metrics:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubscriptionMetric'
+    SubscriptionPlan:
+      type: object
+      required: [id, name, metrics]
+      properties:
+        id: {type: integer, format: int64, example: 1}
+        name: {type: string, example: Free}
+        metrics:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubscriptionMetric'
+    SubscriptionReservation:
+      type: object
+      required: [reservation_id, request_id, metric, amount, actual, status, expires_at]
+      properties:
+        reservation_id: {type: string, format: uuid}
+        request_id: {type: string, example: demo-ai-1}
+        metric: {type: string, example: ai_tokens}
+        amount: {type: integer, format: int64, example: 1000}
+        actual: {type: integer, format: int64, example: 0}
+        status: {type: string, enum: [pending, committed, released, expired]}
+        expires_at: {type: string, format: date-time}
     RegisterRequest:
       type: object
       additionalProperties: false

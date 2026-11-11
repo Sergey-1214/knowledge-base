@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/google/uuid"
 	"time"
-	"uuid"
 
 	"github.com/Sergey-1214/knowledge-base/auth-service/internal/domain"
 	"github.com/jackc/pgx/v5"
@@ -23,10 +23,10 @@ func NewAuthRepository(pool *DB) *AuthRepository {
 func (r *AuthRepository) CreateUser(ctx context.Context, email string, hash_password string) (*domain.User, error) {
 	query := `INSERT INTO users(email, password_hash)
 				VALUES ($1, $2) 
-				RETURNING id, email, created_at`
+				RETURNING id, email, created_at, role`
 
 	var user domain.User
-	err := r.db(ctx).QueryRow(ctx, query, email, hash_password).Scan(&user.ID, &user.Email, &user.CreatedAt)
+	err := r.db(ctx).QueryRow(ctx, query, email, hash_password).Scan(&user.ID, &user.Email, &user.CreatedAt, &user.Role)
 	if err != nil {
 		var pgErr *pgconn.PgError
 
@@ -43,10 +43,10 @@ func (r *AuthRepository) CreateUser(ctx context.Context, email string, hash_pass
 }
 
 func (r *AuthRepository) GetUser(ctx context.Context, email string) (*domain.User, error) {
-	query := `SELECT id, email, password_hash, created_at FROM users WHERE email=$1`
+	query := `SELECT id, email, password_hash, created_at, role FROM users WHERE email=$1`
 
 	var user domain.User
-	err := r.db(ctx).QueryRow(ctx, query, email).Scan(&user.ID, &user.Email, &user.HashedPassword, &user.CreatedAt)
+	err := r.db(ctx).QueryRow(ctx, query, email).Scan(&user.ID, &user.Email, &user.HashedPassword, &user.CreatedAt, &user.Role)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, domain.ErrNotFoundUser
 	}
@@ -100,4 +100,17 @@ func (r *AuthRepository) db(ctx context.Context) DBTx {
 	}
 
 	return r.pool.Pool
+}
+
+func (r *AuthRepository) GetUserByID(ctx context.Context, id uuid.UUID) (*domain.User, error) {
+	const query = `SELECT id, email, password_hash, created_at, role FROM users WHERE id=$1`
+	var user domain.User
+	err := r.db(ctx).QueryRow(ctx, query, id).Scan(&user.ID, &user.Email, &user.HashedPassword, &user.CreatedAt, &user.Role)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, domain.ErrNotFoundUser
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get user by ID: %w", err)
+	}
+	return &user, nil
 }

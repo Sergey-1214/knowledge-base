@@ -17,13 +17,14 @@ type contextKey string
 const (
 	requestIDContextKey contextKey = "request_id"
 	userIDContextKey    contextKey = "user_id"
+	roleContextKey      contextKey = "role"
 )
 
 func CORSMiddleware(next nethttp.Handler) nethttp.Handler {
 	return nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
 		headers := w.Header()
 		headers.Set("Access-Control-Allow-Origin", "*")
-		headers.Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+		headers.Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 		headers.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Request-ID")
 		headers.Set("Access-Control-Expose-Headers", "Content-Disposition, X-Request-ID")
 		headers.Set("Access-Control-Max-Age", "86400")
@@ -50,6 +51,24 @@ func RequestIDMiddleware(next nethttp.Handler) nethttp.Handler {
 	})
 }
 
+const roleAdmin = "admin"
+
+type accessClaims struct {
+	Role       string `json:"role"`
+	LegacyRole string `json:"Role"`
+	jwt.RegisteredClaims
+}
+
+func AdminMiddleware(next nethttp.Handler) nethttp.Handler {
+	return nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		if role, _ := r.Context().Value(roleContextKey).(string); role != roleAdmin {
+			writeError(w, nethttp.StatusForbidden, "admin role required")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func AuthMiddleware(jwtSecret string, next nethttp.Handler) nethttp.Handler {
 	return nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
 		authorization := strings.Fields(r.Header.Get("Authorization"))
@@ -58,8 +77,9 @@ func AuthMiddleware(jwtSecret string, next nethttp.Handler) nethttp.Handler {
 			return
 		}
 
-		token, err := jwt.Parse(
-			authorization[1],
+		claims := &accessClaims{}
+		token, err := jwt.ParseWithClaims(
+			authorization[1], claims,
 			func(_ *jwt.Token) (any, error) {
 				return []byte(jwtSecret), nil
 			},
@@ -76,12 +96,18 @@ func AuthMiddleware(jwtSecret string, next nethttp.Handler) nethttp.Handler {
 			writeError(w, nethttp.StatusUnauthorized, "invalid access token claims")
 			return
 		}
-		if _, err := uuid.Parse(userID); err != nil {
+		parsedUserID, err := uuid.Parse(userID)
+		if err != nil || parsedUserID == uuid.Nil {
 			writeError(w, nethttp.StatusUnauthorized, "invalid access token claims")
 			return
 		}
 
-		ctx := context.WithValue(r.Context(), userIDContextKey, userID)
+		ctx := context.WithValue(r.Context(), userIDContextKey, parsedUserID.String())
+		role := claims.Role
+		if role == "" {
+			role = claims.LegacyRole
+		}
+		ctx = context.WithValue(ctx, roleContextKey, role)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

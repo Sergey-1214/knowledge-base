@@ -53,11 +53,17 @@ func main() {
 		log.Fatal(err)
 	}
 
+	subscriptionClient, subscriptionConnection, err := client.NewSubscriptionClient(cfg.SubscriptionService.Address, os.Getenv("SUBSCRIPTION_SERVICE_TOKEN"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer subscriptionConnection.Close()
+	subscriptionHandler := handler.NewSubscriptionHandler(subscriptionClient)
 	authHandler := handler.NewAuthHandler(authClient)
 	documentHandler := handler.NewDocumentHandler(documentClient)
 	chatHandler := handler.NewAIChatHandler(chatClient)
 	mux := http.NewServeMux()
-	router := handler.NewRouter(authHandler, documentHandler, chatHandler, jwtSecret)
+	router := handler.NewRouter(authHandler, documentHandler, chatHandler, subscriptionHandler, jwtSecret)
 	router.RegisterRoutes(mux)
 	handler := handler.RequestIDMiddleware(handler.LoggingMiddleware(logger, handler.CORSMiddleware(mux)))
 	server := &http.Server{

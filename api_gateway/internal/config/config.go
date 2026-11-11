@@ -8,10 +8,11 @@ import (
 )
 
 type Config struct {
-	Server          ServerConfig          `yaml:"server"`
-	AuthService     AuthServiceConfig     `yaml:"auth_service"`
-	DocumentService DocumentServiceConfig `yaml:"document_service"`
-	AIChatService   AIChatServiceConfig   `yaml:"ai_chat_service"`
+	Server              ServerConfig              `yaml:"server"`
+	AuthService         AuthServiceConfig         `yaml:"auth_service"`
+	DocumentService     DocumentServiceConfig     `yaml:"document_service"`
+	AIChatService       AIChatServiceConfig       `yaml:"ai_chat_service"`
+	SubscriptionService SubscriptionServiceConfig `yaml:"subscription_service"`
 }
 
 type ServerConfig struct {
@@ -30,6 +31,10 @@ type AIChatServiceConfig struct {
 	Address string `yaml:"address"`
 }
 
+type SubscriptionServiceConfig struct {
+	Address string `yaml:"address"`
+}
+
 func Load(path string) (Config, error) {
 	file, err := os.Open(path)
 	if err != nil {
@@ -45,6 +50,9 @@ func Load(path string) (Config, error) {
 	}
 
 	applyEnvironment(&cfg)
+	if cfg.SubscriptionService.Address == "" {
+		cfg.SubscriptionService.Address = "localhost:50052"
+	}
 
 	if cfg.Server.Address == "" {
 		return Config{}, fmt.Errorf("server.address is required")
@@ -63,6 +71,9 @@ func Load(path string) (Config, error) {
 }
 
 func applyEnvironment(cfg *Config) {
+	if value := os.Getenv("SUBSCRIPTION_SERVICE_ADDRESS"); value != "" {
+		cfg.SubscriptionService.Address = value
+	}
 	if value := os.Getenv("SERVER_ADDRESS"); value != "" {
 		cfg.Server.Address = value
 	}

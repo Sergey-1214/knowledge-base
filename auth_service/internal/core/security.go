@@ -4,8 +4,8 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"fmt"
+	"github.com/google/uuid"
 	"time"
-	"uuid"
 
 	"github.com/Sergey-1214/knowledge-base/auth-service/internal/config"
 	jwt "github.com/golang-jwt/jwt/v5"
@@ -40,8 +40,8 @@ func (s SecurityService) ComparePassword(password string, hashedPassword string)
 }
 
 type Claims struct {
-	UserID uuid.UUID
-	Role   string
+	UserID uuid.UUID `json:"user_id"`
+	Role   string    `json:"role"`
 
 	jwt.RegisteredClaims
 }
@@ -53,9 +53,11 @@ func (s SecurityService) CreateAccessToken(userID uuid.UUID, role string) (strin
 		UserID: userID,
 		Role:   role,
 
-		Subject:   userID.String(),
-		IssuedAt:  jwt.NewNumericDate(now),
-		ExpiresAt: jwt.NewNumericDate(tokenExpiresAtTime),
+		RegisteredClaims: jwt.RegisteredClaims{
+			Subject:   userID.String(),
+			IssuedAt:  jwt.NewNumericDate(now),
+			ExpiresAt: jwt.NewNumericDate(tokenExpiresAtTime),
+		},
 	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)

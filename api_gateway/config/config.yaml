@@ -9,3 +9,6 @@ document_service:
 
 ai_chat_service:
   address: "http://localhost:8083"
+
+subscription_service:
+  address: "localhost:50052"
