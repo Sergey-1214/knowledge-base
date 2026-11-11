@@ -343,12 +343,15 @@ services:
       AUTH_SERVICE_ADDRESS: auth-service:50051
       DOCUMENT_SERVICE_ADDRESS: http://document-service:8080
       AI_CHAT_SERVICE_ADDRESS: http://ai-chat-service:8083
+      SUBSCRIPTION_SERVICE_ADDRESS: subscription-service:50052
+      SUBSCRIPTION_SERVICE_TOKEN: ${SUBSCRIPTION_SERVICE_TOKEN:?SUBSCRIPTION_SERVICE_TOKEN is required}
       SERVER_ADDRESS: :8080
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
     depends_on:
       - auth-service
       - document-service
       - ai-chat-service
+      - subscription-service
     ports:
       - "8080:8080"
     restart: unless-stopped
@@ -363,7 +366,51 @@ services:
       - "3000:80"
     restart: unless-stopped
 
+  subscription-postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${SUBSCRIPTION_POSTGRES_DB:-subscription_db}
+      POSTGRES_USER: ${SUBSCRIPTION_POSTGRES_USER:-subscription}
+      POSTGRES_PASSWORD: ${SUBSCRIPTION_POSTGRES_PASSWORD:-subscription}
+    volumes:
+      - subscription_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  subscription-migrate:
+    image: migrate/migrate:v4.18.3
+    volumes:
+      - ./subscription_service/migrations:/migrations:ro
+    command:
+      - -path=/migrations
+      - -database=postgres://${SUBSCRIPTION_POSTGRES_USER:-subscription}:${SUBSCRIPTION_POSTGRES_PASSWORD:-subscription}@subscription-postgres:5432/${SUBSCRIPTION_POSTGRES_DB:-subscription_db}?sslmode=disable
+      - up
+    depends_on:
+      subscription-postgres:
+        condition: service_healthy
+    restart: "no"
+
+  subscription-service:
+    build:
+      context: ./subscription_service
+    environment:
+      DATABASE_URL: postgres://${SUBSCRIPTION_POSTGRES_USER:-subscription}:${SUBSCRIPTION_POSTGRES_PASSWORD:-subscription}@subscription-postgres:5432/${SUBSCRIPTION_POSTGRES_DB:-subscription_db}?sslmode=disable
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      SUBSCRIPTION_SERVICE_TOKEN: ${SUBSCRIPTION_SERVICE_TOKEN:?SUBSCRIPTION_SERVICE_TOKEN is required}
+      RESERVATION_TTL: ${RESERVATION_TTL:-1h}
+    depends_on:
+      subscription-migrate:
+        condition: service_completed_successfully
+    expose:
+      - "50052"
+    restart: unless-stopped
+
 volumes:
+  subscription_postgres_data:
   auth_postgres_data:
   documents_postgres_data:
   chat_postgres_data:
