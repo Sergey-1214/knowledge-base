@@ -2,8 +2,8 @@ package domain
 
 import (
 	"errors"
+	"github.com/google/uuid"
 	"time"
-	"uuid"
 )
 
 var ErrAlreadyExistUser error = errors.New("User with email already exist")
@@ -11,7 +11,13 @@ var ErrNotFoundUser error = errors.New("User not found")
 var ErrIncorrectPassword error = errors.New("Incorrect password")
 var ErrRefreshTokenNotFound error = errors.New("Refresh token not found or revoked")
 
+const (
+	RoleUser  = "user"
+	RoleAdmin = "admin"
+)
+
 type User struct {
+	Role           string
 	ID             uuid.UUID
 	Email          string
 	HashedPassword string
