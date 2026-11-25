@@ -13,6 +13,7 @@ import (
 	"github.com/Sergey-1214/knowledge-base/document-service/internal/domain"
 	"github.com/Sergey-1214/knowledge-base/document-service/internal/repository"
 	"github.com/Sergey-1214/knowledge-base/document-service/internal/storage"
+	"github.com/Sergey-1214/knowledge-base/subscription-service/quota"
 	"github.com/google/uuid"
 )
 
@@ -37,6 +38,7 @@ type DocumentService struct {
 	producer          ProducerI
 	maxFileSize       int64
 	allowedExtensions map[string]string
+	quotas            *quota.Client
 }
 
 func NewDocumentService(
@@ -45,6 +47,7 @@ func NewDocumentService(
 	producer ProducerI,
 	maxFileSize int64,
 	allowedExtensions []string,
+	quotas *quota.Client,
 ) *DocumentService {
 	allowed := make(map[string]string, len(allowedExtensions))
 	for _, allowedExtension := range allowedExtensions {
@@ -61,6 +64,7 @@ func NewDocumentService(
 		producer:          producer,
 		maxFileSize:       maxFileSize,
 		allowedExtensions: allowed,
+		quotas:            quotas,
 	}
 }
 
@@ -94,6 +98,20 @@ func (s *DocumentService) Upload(ctx context.Context, input UploadInput) (domain
 	}
 
 	documentID := uuid.NewString()
+	if err := s.quotas.Check(ctx, input.OwnerID, quota.MaxFileSize, input.SizeBytes); err != nil {
+		return domain.Document{}, err
+	}
+	files, err := s.quotas.Reserve(ctx, input.OwnerID, quota.FilesCount, documentID+":files", 1)
+	if err != nil {
+		return domain.Document{}, err
+	}
+	defer files.Release(ctx)
+	space, err := s.quotas.Reserve(ctx, input.OwnerID, quota.Storage, documentID+":storage", input.SizeBytes)
+	if err != nil {
+		return domain.Document{}, err
+	}
+	defer space.Release(ctx)
+
 	document := domain.Document{
 		ID:          documentID,
 		OwnerID:     input.OwnerID,
@@ -128,6 +146,13 @@ func (s *DocumentService) Upload(ctx context.Context, input UploadInput) (domain
 		return domain.Document{}, saveFileError
 	}
 
+	if err := files.Commit(ctx, 1); err != nil {
+		return domain.Document{}, s.discardUpload(ctx, document, err)
+	}
+	if err := space.Commit(ctx, input.SizeBytes); err != nil {
+		return domain.Document{}, s.discardUpload(ctx, document, err)
+	}
+
 	statusContext, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	if err := s.repository.MarkReady(statusContext, document.OwnerID, document.ID); err != nil {
@@ -148,6 +173,15 @@ func (s *DocumentService) Upload(ctx context.Context, input UploadInput) (domain
 	}
 
 	return document, nil
+}
+
+func (s *DocumentService) discardUpload(ctx context.Context, document domain.Document, cause error) error {
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	return errors.Join(cause,
+		s.repository.MarkFailed(cleanupCtx, document.OwnerID, document.ID),
+		s.storage.Delete(cleanupCtx, document.StorageKey),
+	)
 }
 
 type Download struct {
