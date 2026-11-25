@@ -9,12 +9,14 @@ import (
 	"github.com/Sergey-1214/knowledge-base/subscription-service/internal/repository/postgres"
 	"github.com/Sergey-1214/knowledge-base/subscription-service/internal/service"
 	transport "github.com/Sergey-1214/knowledge-base/subscription-service/internal/transport/grpc"
+	httpapi "github.com/Sergey-1214/knowledge-base/subscription-service/internal/transport/http"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"log/slog"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"sync"
@@ -108,6 +110,12 @@ func run() error {
 	}()
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(listener) }()
+	requestServer := &http.Server{Addr: ":8084", Handler: httpapi.RequestAPI{DB: db.Pool, Token: cfg.ServiceToken}.Handler()}
+	go func() {
+		if serveErr := requestServer.ListenAndServe(); serveErr != nil && serveErr != http.ErrServerClosed {
+			slog.Error("subscription request API stopped", "error", serveErr)
+		}
+	}()
 	slog.Info("subscription service listening", "address", cfg.Address)
 	select {
 	case err = <-done:
@@ -117,6 +125,7 @@ func run() error {
 	case <-ctx.Done():
 	}
 	h.Shutdown()
+	_ = requestServer.Shutdown(context.Background())
 	drained := make(chan struct{})
 	go func() { server.GracefulStop(); close(drained) }()
 	select {

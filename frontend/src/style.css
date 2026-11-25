@@ -801,6 +801,88 @@ body.light[data-palette="wine"] {
   --nav-active: #e4cfaa;
   --button-text: #ffffff;
 }
+.subscription-page { max-width: 1200px; }
+.subscription-overview {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 12px 20px;
+  padding: 24px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.subscription-overview h2 { margin-top: 4px; }
+.eyebrow { color: var(--muted); font-size: 12px; }
+.subscription-status,
+.plan-current {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 10px;
+  color: var(--gold2);
+  background: var(--nav-active);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.subscription-status.cancelled,
+.subscription-status.expired { color: var(--muted); background: var(--soft); }
+.subscription-dates { display: flex; flex-wrap: wrap; gap: 8px 22px; color: var(--muted); font-size: 12px; }
+.subscription-cancel { grid-column: 2; grid-row: 2; color: var(--danger); }
+.subscription-usage,
+.subscription-plans { margin-top: 34px; }
+.subscription-usage > h2,
+.subscription-plans .title-row h2 { font-size: 20px; }
+.usage-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+.usage-card {
+  min-width: 0;
+  padding: 17px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.usage-card-heading,
+.usage-values { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.usage-card-heading strong { font-size: 13px; }
+.usage-card-heading span,
+.usage-values span,
+.usage-card small { color: var(--muted); font-size: 11px; }
+.usage-values { margin-top: 15px; }
+.usage-values b { font-size: 19px; }
+.usage-meter { height: 7px; margin: 12px 0 8px; overflow: hidden; background: var(--soft); border-radius: 8px; }
+.usage-meter span { display: block; height: 100%; background: var(--gold); border-radius: inherit; }
+.plan-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.plan-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 22px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.plan-card.current { border: 2px solid var(--gold); }
+.plan-card-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 32px; }
+.plan-card-heading h3 { font-size: 18px; }
+.plan-card ul { display: grid; gap: 0; flex: 1; margin: 16px 0 20px; padding: 0; list-style: none; }
+.plan-card li { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; padding: 11px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
+.plan-card li span { color: var(--muted); }
+.plan-card li strong { text-align: right; }
+.plan-card li small { grid-column: 1 / -1; color: var(--gold2); }
+.plan-card > button { width: 100%; }
+.subscription-notice { margin-bottom: 16px; padding: 12px 15px; color: var(--gold2); background: var(--nav-active); border-radius: 8px; }
+.subscription-admin-note { margin: 18px 0 0; color: var(--muted); font-size: 12px; }
+.subscription-expiry { display: grid; gap: 7px; width: min(340px, 100%); margin-top: 20px; color: var(--muted); font-size: 12px; }
+.subscription-expiry input { padding: 10px; color: var(--text); background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
 .palette-settings { max-width: 850px; }
 .palette-grid {
   display: grid;
@@ -867,6 +949,10 @@ body.light[data-palette="wine"] {
     padding: 26px 18px;
   }
   .palette-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .usage-grid,
+  .plan-grid { grid-template-columns: 1fr; }
+  .subscription-overview { grid-template-columns: 1fr; }
+  .subscription-cancel { grid-column: 1; grid-row: auto; }
   header {
     padding: 0 18px;
   }

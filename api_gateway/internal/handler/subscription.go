@@ -1,9 +1,14 @@
 package handler
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"os"
 	"strconv"
 	"time"
 
@@ -14,16 +19,30 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-type SubscriptionHandler struct{ client pb.SubscriptionServiceClient }
+type SubscriptionHandler struct {
+	client           pb.SubscriptionServiceClient
+	serviceToken     string
+	subscriptionHTTP string
+	authHTTP         string
+}
 
 func NewSubscriptionHandler(client pb.SubscriptionServiceClient) *SubscriptionHandler {
-	return &SubscriptionHandler{client: client}
+	return &SubscriptionHandler{client: client, serviceToken: os.Getenv("SUBSCRIPTION_SERVICE_TOKEN"), subscriptionHTTP: envOr("SUBSCRIPTION_INTERNAL_HTTP", "http://subscription-service:8084"), authHTTP: envOr("AUTH_INTERNAL_HTTP", "http://auth-service:8085")}
+}
+
+func envOr(key, fallback string) string {
+	if value := os.Getenv(key); value != "" {
+		return value
+	}
+	return fallback
 }
 
 func (h *SubscriptionHandler) RegisterRoutes(mux *http.ServeMux, jwtSecret string) {
 	protected := http.NewServeMux()
 	admin := func(next http.HandlerFunc) http.HandlerFunc { return AdminMiddleware(next).ServeHTTP }
 	mux.Handle("/admin/subscriptions/", AuthMiddleware(jwtSecret, protected))
+	mux.Handle("/admin/subscription-requests", AuthMiddleware(jwtSecret, protected))
+	mux.Handle("/admin/subscription-requests/", AuthMiddleware(jwtSecret, protected))
 	mux.Handle("/subscriptions/", AuthMiddleware(jwtSecret, protected))
 	mux.Handle("/plans/", AuthMiddleware(jwtSecret, protected))
 	h.route(protected, "POST /admin/subscriptions/{userID}", admin(h.CreateSubscription))
@@ -37,6 +56,146 @@ func (h *SubscriptionHandler) RegisterRoutes(mux *http.ServeMux, jwtSecret strin
 	h.route(protected, "POST /subscriptions/me/reservations/{reservationID}/commit", h.CommitUsage)
 	h.route(protected, "DELETE /subscriptions/me/reservations/{reservationID}", h.ReleaseUsage)
 	h.route(protected, "POST /subscriptions/me/check", h.CheckOperation)
+	h.route(protected, "POST /subscriptions/me/requests", h.CreateRequest)
+	h.route(protected, "GET /subscriptions/me/requests", h.ListMyRequests)
+	h.route(protected, "GET /admin/subscription-requests", admin(h.ListRequests))
+	h.route(protected, "POST /admin/subscription-requests/{requestID}/resolve", admin(h.ResolveRequest))
+	h.route(protected, "POST /admin/subscriptions/by-email", admin(h.AssignByEmail))
+}
+
+func (h *SubscriptionHandler) internalRequest(w http.ResponseWriter, r *http.Request, base, path string, body any, admin bool) {
+	var data io.Reader
+	if body != nil {
+		raw, _ := json.Marshal(body)
+		data = bytes.NewReader(raw)
+	}
+	target, err := url.JoinPath(base, path)
+	if err != nil {
+		writeError(w, 502, "internal service unavailable")
+		return
+	}
+	if r.URL.RawQuery != "" {
+		target += "?" + r.URL.RawQuery
+	}
+	req, err := http.NewRequestWithContext(r.Context(), r.Method, target, data)
+	if err != nil {
+		writeError(w, 502, "internal service unavailable")
+		return
+	}
+	req.Header.Set("X-Service-Token", h.serviceToken)
+	req.Header.Set("X-User-ID", UserIDFromContext(r.Context()))
+	if admin {
+		req.Header.Set("X-Admin-ID", UserIDFromContext(r.Context()))
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		writeError(w, 503, "internal service unavailable")
+		return
+	}
+	defer resp.Body.Close()
+	for key, values := range resp.Header {
+		for _, v := range values {
+			w.Header().Add(key, v)
+		}
+	}
+	w.WriteHeader(resp.StatusCode)
+	_, _ = io.Copy(w, resp.Body)
+}
+func (h *SubscriptionHandler) CreateRequest(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		PlanID int64 `json:"plan_id"`
+	}
+	if !subscriptionBody(w, r, &body) {
+		return
+	}
+	if body.PlanID < 1 {
+		writeError(w, 400, "plan_id is required")
+		return
+	}
+	lookup, err := http.NewRequestWithContext(r.Context(), "GET", h.authHTTP+"/internal/users/by-id?id="+url.QueryEscape(UserIDFromContext(r.Context())), nil)
+	if err != nil {
+		writeError(w, 502, "auth service unavailable")
+		return
+	}
+	lookup.Header.Set("X-Service-Token", h.serviceToken)
+	response, err := http.DefaultClient.Do(lookup)
+	if err != nil {
+		writeError(w, 503, "auth service unavailable")
+		return
+	}
+	defer response.Body.Close()
+	var user struct {
+		Email string `json:"email"`
+	}
+	if response.StatusCode != 200 || json.NewDecoder(response.Body).Decode(&user) != nil {
+		writeError(w, 502, "could not resolve account email")
+		return
+	}
+	h.internalRequest(w, r, h.subscriptionHTTP, "/requests", map[string]any{"plan_id": body.PlanID, "email": user.Email, "user_id": UserIDFromContext(r.Context())}, false)
+}
+func (h *SubscriptionHandler) ListMyRequests(w http.ResponseWriter, r *http.Request) {
+	r.URL.RawQuery = "user_id=" + url.QueryEscape(UserIDFromContext(r.Context()))
+	h.internalRequest(w, r, h.subscriptionHTTP, "/requests", nil, false)
+}
+func (h *SubscriptionHandler) ListRequests(w http.ResponseWriter, r *http.Request) {
+	h.internalRequest(w, r, h.subscriptionHTTP, "/admin/requests", nil, false)
+}
+func (h *SubscriptionHandler) ResolveRequest(w http.ResponseWriter, r *http.Request) {
+	h.internalRequest(w, r, h.subscriptionHTTP, "/admin/requests/"+url.PathEscape(r.PathValue("requestID"))+"/resolve", decodeBody(r), true)
+}
+func decodeBody(r *http.Request) any {
+	var v map[string]any
+	_ = json.NewDecoder(r.Body).Decode(&v)
+	return v
+}
+func (h *SubscriptionHandler) AssignByEmail(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		Email     string    `json:"email"`
+		PlanID    int64     `json:"plan_id"`
+		ExpiresAt time.Time `json:"expires_at"`
+	}
+	if !subscriptionBody(w, r, &b) {
+		return
+	}
+	if b.PlanID < 1 || b.ExpiresAt.IsZero() {
+		writeError(w, 400, "email, plan_id and expires_at are required")
+		return
+	}
+	req, _ := http.NewRequestWithContext(r.Context(), "GET", h.authHTTP+"/internal/users/by-email?email="+url.QueryEscape(b.Email), nil)
+	req.Header.Set("X-Service-Token", h.serviceToken)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		writeError(w, 503, "auth service unavailable")
+		return
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		writeError(w, 404, "user with this email not found")
+		return
+	}
+	var user struct {
+		ID string `json:"id"`
+	}
+	if json.NewDecoder(resp.Body).Decode(&user) != nil || !canonicalUUID(user.ID) {
+		writeError(w, 502, "invalid auth service response")
+		return
+	}
+	expires := timestamppb.New(b.ExpiresAt)
+	if expires.CheckValid() != nil {
+		writeError(w, 400, "invalid expires_at")
+		return
+	}
+	current, currentErr := h.client.GetSubscription(r.Context(), &pb.UserRequest{UserId: user.ID})
+	if currentErr == nil && current.GetStatus() == "active" {
+		_, err = h.client.ChangePlan(r.Context(), &pb.PlanRequest{UserId: user.ID, PlanId: b.PlanID})
+		subscriptionEmpty(w, err, http.StatusOK)
+		return
+	}
+	_, err = h.client.CreateSubscription(r.Context(), &pb.CreateRequest{UserId: user.ID, PlanId: b.PlanID, ExpiresAt: expires})
+	subscriptionEmpty(w, err, http.StatusCreated)
 }
 
 func (h *SubscriptionHandler) route(mux *http.ServeMux, pattern string, next http.HandlerFunc) {

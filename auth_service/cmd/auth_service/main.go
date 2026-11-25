@@ -2,14 +2,18 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"net"
+	"net/http"
 	"os"
 
 	authv1 "github.com/Sergey-1214/knowledge-base/auth-service/gen/api/auth/v1"
 	"github.com/Sergey-1214/knowledge-base/auth-service/internal/core"
+	"github.com/Sergey-1214/knowledge-base/auth-service/internal/domain"
 	handler "github.com/Sergey-1214/knowledge-base/auth-service/internal/transport/http"
+	"github.com/google/uuid"
 	"google.golang.org/grpc"
 
 	"github.com/Sergey-1214/knowledge-base/auth-service/internal/config"
@@ -49,6 +53,42 @@ func main() {
 	}
 	srv := grpc.NewServer()
 	authv1.RegisterAuthServiceServer(srv, handler)
+	internal := http.NewServeMux()
+	lookupUser := func(w http.ResponseWriter, r *http.Request) {
+		if os.Getenv("SUBSCRIPTION_SERVICE_TOKEN") == "" || r.Header.Get("X-Service-Token") != os.Getenv("SUBSCRIPTION_SERVICE_TOKEN") {
+			http.Error(w, "unauthorized", 401)
+			return
+		}
+		var userErr error
+		var user = new(domain.User)
+		if id := r.URL.Query().Get("id"); id != "" {
+			parsed, parseErr := uuid.Parse(id)
+			if parseErr != nil {
+				http.Error(w, "not found", 404)
+				return
+			}
+			found, err := repository.GetUserByID(r.Context(), parsed)
+			userErr = err
+			if found != nil {
+				user = found
+			}
+		} else {
+			found, err := repository.GetUser(r.Context(), r.URL.Query().Get("email"))
+			userErr = err
+			if found != nil {
+				user = found
+			}
+		}
+		if userErr != nil {
+			http.Error(w, "not found", 404)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"id": user.ID.String(), "email": user.Email})
+	}
+	internal.HandleFunc("GET /internal/users/by-email", lookupUser)
+	internal.HandleFunc("GET /internal/users/by-id", lookupUser)
+	go func() { _ = http.ListenAndServe(":8085", internal) }()
 	if err := srv.Serve(lis); err != nil {
 		log.Fatal(err)
 	}

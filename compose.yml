@@ -56,6 +56,7 @@ services:
         condition: service_started
     expose:
       - "50051"
+      - "8085"
     restart: unless-stopped
 
   documents-postgres:
@@ -417,6 +418,7 @@ services:
         condition: service_completed_successfully
     expose:
       - "50052"
+      - "8084"
     restart: unless-stopped
 
 volumes:
