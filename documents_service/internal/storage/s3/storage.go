@@ -79,3 +79,11 @@ func (s *Storage) Open(ctx context.Context, key string) (io.ReadCloser, error) {
 
 	return result.Body, nil
 }
+
+func (s *Storage) Delete(ctx context.Context, key string) error {
+	_, err := s.client.DeleteObject(ctx, &awss3.DeleteObjectInput{
+		Bucket: aws.String(s.bucket),
+		Key:    aws.String(key),
+	})
+	return err
+}

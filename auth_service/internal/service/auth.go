@@ -3,11 +3,11 @@ package service
 import (
 	"context"
 	"fmt"
-	"github.com/google/uuid"
 	"time"
 
 	"github.com/Sergey-1214/knowledge-base/auth-service/internal/domain"
 	"github.com/Sergey-1214/knowledge-base/auth-service/internal/repository"
+	"github.com/google/uuid"
 )
 
 type SecurityServiceI interface {
@@ -25,10 +25,15 @@ type AuthService struct {
 	AuthRepository  repository.AuthRepository
 	SecurityService SecurityServiceI
 	txManager       TxManager
+	subscriptions   SubscriptionProvisioner
 }
 
-func NewAuthService(authRepository repository.AuthRepository, securityService SecurityServiceI, txManager TxManager) *AuthService {
-	return &AuthService{AuthRepository: authRepository, SecurityService: securityService, txManager: txManager}
+type SubscriptionProvisioner interface {
+	ProvisionFree(ctx context.Context, userID string) error
+}
+
+func NewAuthService(authRepository repository.AuthRepository, securityService SecurityServiceI, txManager TxManager, subscriptions SubscriptionProvisioner) *AuthService {
+	return &AuthService{AuthRepository: authRepository, SecurityService: securityService, txManager: txManager, subscriptions: subscriptions}
 }
 
 func (s *AuthService) Register(ctx context.Context, req *domain.RegisterRequest) (*domain.User, error) {
@@ -37,9 +42,20 @@ func (s *AuthService) Register(ctx context.Context, req *domain.RegisterRequest)
 		return nil, fmt.Errorf("Failed to hash password: %w", err)
 	}
 
-	user, err := s.AuthRepository.CreateUser(ctx, req.Email, hashedPassword)
+	var user *domain.User
+	err = s.txManager.WithTransaction(ctx, func(txCtx context.Context) error {
+		created, err := s.AuthRepository.CreateUser(txCtx, req.Email, hashedPassword)
+		if err != nil {
+			return fmt.Errorf("create user: %w", err)
+		}
+		if err := s.subscriptions.ProvisionFree(txCtx, created.ID.String()); err != nil {
+			return fmt.Errorf("%w: %w", domain.ErrSubscriptionProvisioning, err)
+		}
+		user = created
+		return nil
+	})
 	if err != nil {
-		return nil, fmt.Errorf("Failed to create user: %w", err)
+		return nil, err
 	}
 
 	return user, nil

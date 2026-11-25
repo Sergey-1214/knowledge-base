@@ -3,6 +3,7 @@ module github.com/Sergey-1214/knowledge-base/auth-service
 go 1.27.0
 
 require (
+	github.com/Sergey-1214/knowledge-base/subscription-service v0.0.0
 	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.11.0
@@ -24,3 +25,5 @@ require (
 	golang.org/x/text v0.41.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260526163538-3dc84a4a5aaa // indirect
 )
+
+replace github.com/Sergey-1214/knowledge-base/subscription-service => ../subscription_service

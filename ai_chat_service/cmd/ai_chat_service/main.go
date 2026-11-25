@@ -21,6 +21,7 @@ import (
 	"github.com/Sergey-1214/knowledge-base/ai-chat-service/internal/repository/postgres"
 	"github.com/Sergey-1214/knowledge-base/ai-chat-service/internal/router"
 	"github.com/Sergey-1214/knowledge-base/ai-chat-service/internal/service"
+	"github.com/Sergey-1214/knowledge-base/subscription-service/quota"
 )
 
 func main() {
@@ -51,6 +52,12 @@ func run(logger *slog.Logger) error {
 	}
 	defer db.Close()
 
+	quotas, quotaConn, err := quota.NewClient(os.Getenv("SUBSCRIPTION_SERVICE_ADDRESS"), os.Getenv("SUBSCRIPTION_SERVICE_TOKEN"))
+	if err != nil {
+		return err
+	}
+	defer quotaConn.Close()
+
 	chatRepository := postgres.NewChatRepository(db)
 	messageRepository := postgres.NewMessageRepository(db)
 	generationJobsRepository := postgres.NewGenerationJobsRepository(db)
@@ -65,6 +72,7 @@ func run(logger *slog.Logger) error {
 		chatRepository,
 		generationJobsRepository,
 		txManager,
+		quotas,
 	)
 
 	chatHandler := router.NewChatHandler(chatService)
@@ -76,6 +84,7 @@ func run(logger *slog.Logger) error {
 		deepseek.NewDeepseekClient(cfg.DeepseekAPIKey, cfg.DeepseekModel, cfg.DeepseekBaseURL),
 		txManager,
 		eventPublisher,
+		quotas,
 	)
 
 	server := &http.Server{

@@ -42,14 +42,18 @@ services:
 
   auth-service:
     build:
-      context: ./auth_service
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: auth_service/Dockerfile
     environment:
       DATABASE_URL: postgres://${AUTH_POSTGRES_USER:-auth}:${AUTH_POSTGRES_PASSWORD:-password}@auth-postgres:5432/${AUTH_POSTGRES_DB:-auth_db}?sslmode=disable
       JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
+      SUBSCRIPTION_SERVICE_ADDRESS: subscription-service:50052
+      SUBSCRIPTION_SERVICE_TOKEN: ${SUBSCRIPTION_SERVICE_TOKEN:?SUBSCRIPTION_SERVICE_TOKEN is required}
     depends_on:
       auth-migrate:
         condition: service_completed_successfully
+      subscription-service:
+        condition: service_started
     expose:
       - "50051"
     restart: unless-stopped
@@ -217,8 +221,8 @@ services:
 
   document-service:
     build:
-      context: ./documents_service
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: documents_service/Dockerfile
     depends_on:
       documents-migrate:
         condition: service_completed_successfully
@@ -226,6 +230,8 @@ services:
         condition: service_completed_successfully
       kafka:
         condition: service_healthy
+      subscription-service:
+        condition: service_started
     environment:
       DATABASE_URL: postgres://${DOCUMENTS_POSTGRES_USER:-documents}:${DOCUMENTS_POSTGRES_PASSWORD:-documents}@documents-postgres:5432/${DOCUMENTS_POSTGRES_DB:-documents}?sslmode=disable
       MINIO_ENDPOINT: http://minio:9000
@@ -234,19 +240,21 @@ services:
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-minio}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-miniosecret}
       KAFKA_BROKERS: kafka:9092
+      SUBSCRIPTION_SERVICE_ADDRESS: subscription-service:50052
+      SUBSCRIPTION_SERVICE_TOKEN: ${SUBSCRIPTION_SERVICE_TOKEN:?SUBSCRIPTION_SERVICE_TOKEN is required}
     expose:
       - "8080"
-    ports:
-      - "8081:8080"
     restart: unless-stopped
 
   ai-chat-service:
     build:
-      context: ./ai_chat_service
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: ai_chat_service/Dockerfile
     depends_on:
       chat-migrate:
         condition: service_completed_successfully
+      subscription-service:
+        condition: service_started
     environment:
       DATABASE_URL: postgres://${CHAT_POSTGRES_USER:-chat}:${CHAT_POSTGRES_PASSWORD:-password}@chat-postgres:5432/${CHAT_POSTGRES_DB:-chat_db}?sslmode=disable
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
@@ -255,6 +263,8 @@ services:
       DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-~deepseek/deepseek-v4-flash-latest}
       DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://routerai.ru/api/v1}
       GENERATION_WORKERS: ${GENERATION_WORKERS:-2}
+      SUBSCRIPTION_SERVICE_ADDRESS: subscription-service:50052
+      SUBSCRIPTION_SERVICE_TOKEN: ${SUBSCRIPTION_SERVICE_TOKEN:?SUBSCRIPTION_SERVICE_TOKEN is required}
     expose:
       - "8083"
     ports:

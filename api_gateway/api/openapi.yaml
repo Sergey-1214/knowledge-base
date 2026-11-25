@@ -33,7 +33,7 @@ paths:
               $ref: '#/components/schemas/RegisterRequest'
       responses:
         '201':
-          description: User registered
+          description: User registered with an active Free subscription
           headers:
             X-Request-ID:
               $ref: '#/components/headers/RequestID'
@@ -180,10 +180,14 @@ paths:
           $ref: '#/components/responses/BadRequestJSON'
         '401':
           $ref: '#/components/responses/UnauthorizedJSON'
+        '403':
+          description: An active subscription is required
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          description: Weekly file count or storage limit exhausted
         '500':
           $ref: '#/components/responses/InternalErrorJSON'
         '503':
@@ -556,7 +560,7 @@ paths:
               $ref: '#/components/schemas/CreateMessageRequest'
       responses:
         '202':
-          description: User message accepted and assistant generation queued
+          description: User message accepted and assistant generation queued. The worker reserves tokens before calling the model.
           content:
             application/json:
               schema:
@@ -565,12 +569,16 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: An active subscription is required
         '404':
           $ref: '#/components/responses/ChatNotFound'
+        '429':
+          description: Weekly AI request or token limit exhausted
         '500':
           $ref: '#/components/responses/InternalError'
         '503':
-          $ref: '#/components/responses/AIChatUnavailable'
+          description: AI chat or subscription service unavailable
         '504':
           $ref: '#/components/responses/AIChatTimeout'
 
@@ -1688,6 +1696,9 @@ components:
           format: uuid
         text:
           type: string
+          description: >-
+            Text of the message. Newly generated assistant replies with status ready
+            use Markdown. User messages and older replies may contain plain text.
         status:
           type: string
           enum: [pending, ready, failed]

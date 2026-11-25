@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"os"
 
 	authv1 "github.com/Sergey-1214/knowledge-base/auth-service/gen/api/auth/v1"
 	"github.com/Sergey-1214/knowledge-base/auth-service/internal/core"
@@ -14,6 +15,7 @@ import (
 	"github.com/Sergey-1214/knowledge-base/auth-service/internal/config"
 	"github.com/Sergey-1214/knowledge-base/auth-service/internal/repository/postgres"
 	"github.com/Sergey-1214/knowledge-base/auth-service/internal/service"
+	"github.com/Sergey-1214/knowledge-base/subscription-service/quota"
 )
 
 func main() {
@@ -33,7 +35,12 @@ func main() {
 	repository := postgres.NewAuthRepository(db)
 	securityService := core.NewSecurityService(cfg)
 	txManager := postgres.NewTxManager(db.Pool)
-	service := service.NewAuthService(repository, securityService, txManager)
+	subscriptions, connection, err := quota.NewClient(os.Getenv("SUBSCRIPTION_SERVICE_ADDRESS"), os.Getenv("SUBSCRIPTION_SERVICE_TOKEN"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer connection.Close()
+	service := service.NewAuthService(repository, securityService, txManager, subscriptions)
 	handler := handler.NewHandler(service)
 	address := fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port)
 	lis, err := net.Listen("tcp", address)

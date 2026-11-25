@@ -12,6 +12,7 @@ import (
 
 	"github.com/Sergey-1214/knowledge-base/document-service/internal/domain"
 	"github.com/Sergey-1214/knowledge-base/document-service/internal/service"
+	"github.com/Sergey-1214/knowledge-base/subscription-service/quota"
 )
 
 type documentService interface {
@@ -41,6 +42,9 @@ func (h *Handler) upload(w nethttp.ResponseWriter, r *nethttp.Request) {
 	r.Body = nethttp.MaxBytesReader(w, r.Body, h.maxUploadSize+(1<<20))
 
 	file, header, err := r.FormFile("file")
+	if r.MultipartForm != nil {
+		defer r.MultipartForm.RemoveAll()
+	}
 	if err != nil {
 		var maxBytesError *nethttp.MaxBytesError
 		if errors.As(err, &maxBytesError) {
@@ -59,6 +63,10 @@ func (h *Handler) upload(w nethttp.ResponseWriter, r *nethttp.Request) {
 		File:      file,
 	})
 	if err != nil {
+		if code, message, ok := quota.HTTPStatus(err); ok {
+			writeError(w, code, message)
+			return
+		}
 		switch {
 		case errors.Is(err, service.ErrInvalidOwnerID):
 			writeError(w, nethttp.StatusUnauthorized, err.Error())

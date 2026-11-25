@@ -11,6 +11,7 @@ import (
 	"uuid"
 
 	"github.com/Sergey-1214/knowledge-base/ai-chat-service/internal/domain"
+	"github.com/Sergey-1214/knowledge-base/subscription-service/quota"
 	"github.com/go-chi/chi"
 )
 
@@ -160,6 +161,10 @@ func (h *MessageHandler) SSEHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func handlerMessageError(w http.ResponseWriter, err error, defaultError string) {
+	if code, message, ok := quota.HTTPStatus(err); ok {
+		http.Error(w, message, code)
+		return
+	}
 	switch {
 	case errors.Is(err, domain.MessageNotFoundErr):
 		http.Error(w, "message not found", http.StatusNotFound)

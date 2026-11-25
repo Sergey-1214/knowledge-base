@@ -7,6 +7,7 @@ import (
 )
 
 var ErrAlreadyExistUser error = errors.New("User with email already exist")
+var ErrSubscriptionProvisioning = errors.New("could not provision default subscription")
 var ErrNotFoundUser error = errors.New("User not found")
 var ErrIncorrectPassword error = errors.New("Incorrect password")
 var ErrRefreshTokenNotFound error = errors.New("Refresh token not found or revoked")
