@@ -15,6 +15,7 @@ import (
 	"github.com/Sergey-1214/knowledge-base/document-service/internal/service"
 	storages3 "github.com/Sergey-1214/knowledge-base/document-service/internal/storage/s3"
 	httptransport "github.com/Sergey-1214/knowledge-base/document-service/internal/transport/http"
+	"github.com/Sergey-1214/knowledge-base/subscription-service/quota"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -67,12 +68,19 @@ func main() {
 		log.Fatal(err)
 	}
 
+	quotas, quotaConn, err := quota.NewClient(os.Getenv("SUBSCRIPTION_SERVICE_ADDRESS"), os.Getenv("SUBSCRIPTION_SERVICE_TOKEN"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer quotaConn.Close()
+
 	documentService := service.NewDocumentService(
 		documentRepository,
 		fileStorage,
 		kafkaProducer,
 		cfg.Files.MaxUploadSizeBytes,
 		cfg.Files.AllowedExtensions,
+		quotas,
 	)
 	handler := httptransport.NewHandler(documentService, cfg.Files.MaxUploadSizeBytes, logger)
 
