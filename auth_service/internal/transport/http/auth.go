@@ -33,6 +33,10 @@ func (h *Handler) Register(ctx context.Context, req *authv1.RegisterRequest) (*a
 	registerRequest := &domain.RegisterRequest{Email: req.GetEmail(), Password: req.GetPassword()}
 	user, err := h.service.Register(ctx, registerRequest)
 	if err != nil {
+		if errors.Is(err, domain.ErrSubscriptionProvisioning) {
+			slog.ErrorContext(ctx, "provision Free subscription during registration", "error", err)
+			return nil, status.Error(codes.Unavailable, "could not provision default subscription")
+		}
 		if errors.Is(err, domain.ErrAlreadyExistUser) {
 			slog.Error("Failed to regiter user", "err", err)
 			return nil, status.Error(codes.AlreadyExists, "user already exist")
