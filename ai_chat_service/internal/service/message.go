@@ -8,6 +8,8 @@ import (
 	"uuid"
 
 	"github.com/Sergey-1214/knowledge-base/ai-chat-service/internal/domain"
+	"github.com/Sergey-1214/knowledge-base/subscription-service/quota"
+	googleuuid "github.com/google/uuid"
 )
 
 type MessageRepository interface {
@@ -33,6 +35,7 @@ type MessageService struct {
 	chatRepository           ChatRepository
 	generationJobsRepository GenerationJobsRepository
 	txManager                TransactionManager
+	quotas                   *quota.Client
 }
 
 func NewMessageService(
@@ -40,12 +43,14 @@ func NewMessageService(
 	chatRepository ChatRepository,
 	generationJobsRepository GenerationJobsRepository,
 	txManager TransactionManager,
+	quotas *quota.Client,
 ) *MessageService {
 	return &MessageService{
 		messageRepository:        messageRepository,
 		chatRepository:           chatRepository,
 		generationJobsRepository: generationJobsRepository,
 		txManager:                txManager,
+		quotas:                   quotas,
 	}
 }
 
@@ -65,8 +70,22 @@ func (s *MessageService) CreateUserMessage(ctx context.Context, req domain.Creat
 		return nil, fmt.Errorf("failed to get chat: %w", err)
 	}
 
+	userID := req.AuthorID.String()
+	remaining, err := s.quotas.Remaining(ctx, userID, quota.AITokens)
+	if err != nil {
+		return nil, err
+	}
+	if remaining == 0 {
+		return nil, quota.ErrExhausted
+	}
+	reservation, err := s.quotas.Reserve(ctx, userID, quota.AIRequests, googleuuid.NewString()+":message", 1)
+	if err != nil {
+		return nil, err
+	}
+	defer reservation.Release(ctx)
+
 	var response domain.CreateMessageResponse
-	err := s.txManager.WithTransaction(ctx, func(txCtx context.Context) error {
+	err = s.txManager.WithTransaction(ctx, func(txCtx context.Context) error {
 		userMessage, err := s.messageRepository.CreateMessage(txCtx, req.ChatID, req.Text, req.AuthorID, "user", "ready")
 		if err != nil {
 			return fmt.Errorf("failed to create message: %w", err)
@@ -83,7 +102,7 @@ func (s *MessageService) CreateUserMessage(ctx context.Context, req domain.Creat
 			return fmt.Errorf("failed to create generation job repository: %w", err)
 		}
 
-		return nil
+		return reservation.Commit(txCtx, 1)
 	})
 
 	if err != nil {

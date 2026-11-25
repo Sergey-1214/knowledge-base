@@ -10,6 +10,7 @@ import (
 	"uuid"
 
 	"github.com/Sergey-1214/knowledge-base/ai-chat-service/internal/domain"
+	"github.com/Sergey-1214/knowledge-base/subscription-service/quota"
 )
 
 const maxGenerationJobAttempts int64 = 3
@@ -23,7 +24,7 @@ type GenerationJobsRepository interface {
 }
 
 type LLMClient interface {
-	Chat(ctx context.Context, messages []domain.LLMMessage) (string, error)
+	Chat(ctx context.Context, messages []domain.LLMMessage, maxTokens int64) (string, int64, error)
 }
 
 type WorkerProcessServiceClient interface {
@@ -41,6 +42,7 @@ type GenerationJobsWorker struct {
 	llmClient                  LLMClient
 	txManager                  TransactionManager
 	events                     MessageEventPublisher
+	quotas                     *quota.Client
 }
 
 func NewGenerationJobs(
@@ -50,6 +52,7 @@ func NewGenerationJobs(
 	llmClient LLMClient,
 	txManager TransactionManager,
 	events MessageEventPublisher,
+	quotas *quota.Client,
 ) *GenerationJobsWorker {
 	return &GenerationJobsWorker{
 		generationJobsRepository:   generationJobsRepository,
@@ -58,6 +61,7 @@ func NewGenerationJobs(
 		llmClient:                  llmClient,
 		txManager:                  txManager,
 		events:                     events,
+		quotas:                     quotas,
 	}
 }
 
@@ -158,9 +162,40 @@ func (w *GenerationJobsWorker) generate(ctx context.Context, job *domain.Generat
 		return "", fmt.Errorf("get chat history: %w", err)
 	}
 
-	response, err := w.llmClient.Chat(ctx, buildLLMMessages(message.Text, history, vectors))
+	messages := buildLLMMessages(message.Text, history, vectors)
+	// Use a conservative byte budget with room for the provider's chat framing.
+	promptBudget := int64(64)
+	for _, item := range messages {
+		promptBudget += int64(len(item.Content) + len(item.Role) + 16)
+	}
+	userID := message.AuthorID.String()
+	remaining, err := w.quotas.Remaining(ctx, userID, quota.AITokens)
 	if err != nil {
-		return "", fmt.Errorf("generate assistant response: %w", err)
+		return "", err
+	}
+	maxTokens := min(int64(2048), remaining-promptBudget)
+	if maxTokens <= 0 {
+		return "", quota.ErrExhausted
+	}
+	budget := promptBudget + maxTokens
+	requestID := fmt.Sprintf("%s:tokens:%d", job.ID, job.Attempts)
+	reservation, err := w.quotas.Reserve(ctx, userID, quota.AITokens, requestID, budget)
+	if err != nil {
+		return "", err
+	}
+	defer reservation.Release(ctx)
+
+	response, used, generationErr := w.llmClient.Chat(ctx, messages, maxTokens)
+	if used > 0 {
+		if err := reservation.Commit(ctx, min(used, budget)); err != nil {
+			return "", err
+		}
+		if used > budget {
+			return "", fmt.Errorf("LLM reported %d tokens for a reservation of %d", used, budget)
+		}
+	}
+	if generationErr != nil {
+		return "", fmt.Errorf("generate assistant response: %w", generationErr)
 	}
 	return response, nil
 }
